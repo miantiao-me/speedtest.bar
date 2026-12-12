@@ -1,4 +1,4 @@
-<bar protocol-version="0" id="speedtest" title="Speedtest" version="0.2.0" description="Minimal Cloudflare speed test" icon="ri:speed-up-line" category="network" refresh="0" material="transparent" open-mode="window" window-style="frameless" widget="true" homepage="https://github.com/miantiao-me/speedtest.bar" license="Apache-2.0">
+<bar protocol-version="0" id="speedtest" title="Speedtest" version="0.3.0" description="Minimal Cloudflare speed test" icon="ri:speed-up-line" category="network" refresh="0" material="transparent" open-mode="window" window-style="frameless" widget="true" homepage="https://github.com/miantiao-me/speedtest.bar" license="Apache-2.0">
   <locale lang="zh-Hans" description="使用 Cloudflare 测试网速" />
   <permissions>
     <network origin="https://speed.cloudflare.com" />
