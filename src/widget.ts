@@ -7,7 +7,12 @@ type Family = "small" | "medium" | "large";
 
 export function widgets(lang: Lang, state: SpeedState) {
   const build = (family: Family) => widget(lang, state, family);
-  return { small: build("small"), medium: build("medium"), large: build("large") };
+  const windows = $metrix.platform === "windows";
+  return {
+    small: build(windows ? "medium" : "small"),
+    medium: build(windows ? "small" : "medium"),
+    large: build("large"),
+  };
 }
 
 function wText(text: string, props: Record<string, unknown> = {}): VNode {
@@ -34,7 +39,10 @@ function widgetSpeed(label: string, value: number | null, size: number): VNode {
     h(
       "Row",
       { gap: 3, alignItems: "end" },
-      wText(formatMbps(value), { fontSize: size, fontWeight: 700 }),
+      wText(formatMbps(value), {
+        fontSize: formatMbps(value).length > 6 ? size - 5 : size,
+        fontWeight: 600,
+      }),
       wText("Mbps", { fontSize: 10, color: "secondary" }),
     ),
   );
@@ -43,7 +51,8 @@ function widgetSpeed(label: string, value: number | null, size: number): VNode {
 function widget(lang: Lang, state: SpeedState, family: Family): VNode {
   const header = h(
     "Row",
-    { alignItems: "center" },
+    { alignItems: "center", gap: 6 },
+    wText("▰", { fontSize: 12, color: palette().accent }),
     wText("SPEEDTEST", { fontSize: 14, fontWeight: 700 }),
     h("Spacer"),
     state.updatedAt && family !== "small"
@@ -65,12 +74,13 @@ function widget(lang: Lang, state: SpeedState, family: Family): VNode {
       header,
       h("Spacer"),
       widgetSpeed(t(lang, "下行", "Download"), state.down, 26),
-      wText(`${t(lang, "上行", "Up")} ${formatMbps(state.up)} · ${ping}`, {
+      wText(`↑ ${formatMbps(state.up)} Mbps`, {
         fontSize: 11,
         color: "secondary",
       }),
+      wText(ping, { fontSize: 11, color: "secondary" }),
       h("Spacer"),
-      wText(when(state.updatedAt, lang), { fontSize: 11, color: "secondary" }),
+      wText(when(state.updatedAt, lang), { fontSize: 11, color: palette().accent }),
     );
   if (family === "large" && state.history.length < 2)
     return h(
@@ -109,7 +119,22 @@ function widget(lang: Lang, state: SpeedState, family: Family): VNode {
     }),
   );
   if (family === "medium")
-    return h("Column", { gap: 10 }, header, h("Spacer"), download, stats, h("Spacer"));
+    return h(
+      "Column",
+      { gap: 9 },
+      header,
+      h("Spacer"),
+      h(
+        "Row",
+        { alignItems: "center", gap: 12 },
+        widgetSpeed(t(lang, "下行", "Download"), state.down, 24),
+        h("Spacer"),
+        widgetSpeed(t(lang, "上行", "Upload"), state.up, 24),
+      ),
+      h("Divider"),
+      h("Row", {}, wText(ping, { fontSize: 12 }), h("Spacer"), wText(jitter, { fontSize: 12 })),
+      h("Spacer"),
+    );
   const downs = state.history.flatMap((run) => (run.down == null ? [] : [run.down]));
   const recent = state.history.slice(-5).reverse();
   return h(

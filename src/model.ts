@@ -23,17 +23,20 @@ export class Dashboard {
     $metrix.invalidate();
   }
 
-  private async copy(state: SpeedState, lang: Lang) {
-    const lines = [
+  private report(state: SpeedState) {
+    return [
       "speedtest.bar",
       `down ${formatMbps(state.down)} Mbps`,
       `up ${formatMbps(state.up)} Mbps`,
       `ping ${state.ping ?? "—"} ms`,
       `jitter ${state.jitter ?? "—"} ms`,
       new Date(state.updatedAt).toISOString(),
-    ];
+    ].join("\n");
+  }
+
+  private async copy(state: SpeedState, lang: Lang) {
     try {
-      await navigator.clipboard.writeText(lines.join("\n"));
+      await navigator.clipboard.writeText(this.report(state));
     } catch {
       this.notify({ type: "error", title: t(lang, "复制失败", "Copy failed") });
       return;
@@ -70,6 +73,18 @@ export class Dashboard {
         void this.test.start(lang);
       },
       copy: () => void this.copy(state, lang),
+      report: state.updatedAt && !current.running ? this.report(state) : "",
+      share:
+        state.updatedAt && !current.running && typeof navigator.share === "function"
+          ? async () => {
+              try {
+                await navigator.share!({ text: this.report(state) });
+              } catch (error) {
+                if (!(error instanceof Error && error.name === "AbortError"))
+                  this.notify({ type: "error", title: t(lang, "分享失败", "Share failed") });
+              }
+            }
+          : null,
       selectDirection: (index: number) => {
         this.direction = index === 0 ? "down" : "up";
         $metrix.invalidate();

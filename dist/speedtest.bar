@@ -1,4 +1,4 @@
-<bar protocol-version="0" id="speedtest" title="Speedtest" version="0.2.0" description="Minimal Cloudflare speed test" icon="ri:speed-up-line" category="network" refresh="0" material="transparent" open-mode="flyout" window-style="frameless" widget="true" homepage="https://github.com/miantiao-me/speedtest.bar" license="Apache-2.0">
+<bar protocol-version="0" id="speedtest" title="Speedtest" version="0.2.0" description="Minimal Cloudflare speed test" icon="ri:speed-up-line" category="network" refresh="0" material="transparent" open-mode="window" window-style="frameless" widget="true" homepage="https://github.com/miantiao-me/speedtest.bar" license="Apache-2.0">
   <locale lang="zh-Hans" description="使用 Cloudflare 测试网速" />
   <permissions>
     <network origin="https://speed.cloudflare.com" />
@@ -45,7 +45,7 @@ Method
 - 上行：4 路并发持续 10 秒的平均吞吐。
 - 单位 Mbps；实际速度取决于当前网络与 Cloudflare 就近节点。]]></locale>
   </docs>
-  <script apis="app intl localStorage clipboard shell match-media"><![CDATA[import { median } from "https://esm.sh/es-toolkit@1.53.1/math?bundle&target=es2022";
+  <script apis="app intl localStorage clipboard share shell match-media"><![CDATA[import { median } from "https://esm.sh/es-toolkit@1.53.1/math?bundle&target=es2022";
 // src/history.ts
 var CACHE_KEY = "speedtest:state:v2";
 var EMPTY = {
@@ -358,17 +358,19 @@ var Dashboard = class {
 		this.toast = toast;
 		$metrix.invalidate();
 	}
-	async copy(state, lang) {
-		const lines = [
+	report(state) {
+		return [
 			"speedtest.bar",
 			`down ${formatMbps(state.down)} Mbps`,
 			`up ${formatMbps(state.up)} Mbps`,
 			`ping ${state.ping ?? "—"} ms`,
 			`jitter ${state.jitter ?? "—"} ms`,
 			new Date(state.updatedAt).toISOString()
-		];
+		].join("\n");
+	}
+	async copy(state, lang) {
 		try {
-			await navigator.clipboard.writeText(lines.join("\n"));
+			await navigator.clipboard.writeText(this.report(state));
 		} catch {
 			this.notify({
 				type: "error",
@@ -415,6 +417,17 @@ var Dashboard = class {
 				this.test.start(lang);
 			},
 			copy: () => void this.copy(state, lang),
+			report: state.updatedAt && !current.running ? this.report(state) : "",
+			share: state.updatedAt && !current.running && typeof navigator.share === "function" ? async () => {
+				try {
+					await navigator.share({ text: this.report(state) });
+				} catch (error) {
+					if (!(error instanceof Error && error.name === "AbortError")) this.notify({
+						type: "error",
+						title: t(lang, "分享失败", "Share failed")
+					});
+				}
+			} : null,
 			selectDirection: (index) => {
 				this.direction = index === 0 ? "down" : "up";
 				$metrix.invalidate();
@@ -453,20 +466,20 @@ function prefersDark() {
 	return darkQuery?.matches ?? false;
 }
 var light = {
-	paper: "#f6f8fa",
+	paper: "#faf9f7",
 	ink: "#07090c",
 	muted: "#495668",
-	field: "#edf1f5",
+	field: "#f4f2ef",
 	line: "#c5cbd3",
-	accent: "#006b99"
+	accent: "#a43d00"
 };
 var dark = {
 	paper: "#000000",
 	ink: "#ffffff",
 	muted: "#9aa0ad",
-	field: "#040608",
+	field: "#0e0e0e",
 	line: "#2e2e2e",
-	accent: "#38bdf8"
+	accent: "#ff923e"
 };
 function palette() {
 	return prefersDark() ? dark : light;
@@ -480,13 +493,13 @@ function panel(width, height, children) {
 		safeArea: true,
 		tw: `size-full border border-[${c.line}]`
 	}, h("Themed", {
-		theme: prefersDark() ? "dark" : "light",
+		theme: prefersDark() ? "vantablack" : "white",
 		tw: `size-full bg-[${c.paper}] text-[${c.ink}] p-[17px] font-mono tabular-nums`
 	}, ...children));
 }
 function actionStyle(primary, compact = false) {
 	const c = palette();
-	return `${compact ? "h-7" : "h-9"} rounded-none border border-[${primary ? c.ink : c.line}] font-mono font-medium text-[12px] bg-[${primary ? c.ink : c.paper}] text-[${primary ? c.paper : c.ink}] hover:opacity-80 active:opacity-70 focus-visible:border-focus`;
+	return `${compact ? "h-7" : "h-9"} items-center justify-center cursor-pointer border border-[${primary ? c.ink : c.line}] bg-[${primary ? c.ink : c.paper}] ${primary ? "hover:opacity-80" : "hover:bg-text/10"} active:opacity-70 focus-visible:border-[${c.accent}]`;
 }
 function segments(key, labels, value, onChange) {
 	const c = palette();
@@ -500,8 +513,8 @@ function segments(key, labels, value, onChange) {
 	}, labels.map((label, index) => h("Part", {
 		name: "segment",
 		index,
-		center: true,
-		tw: `px-2.5 h-full cursor-pointer border border-[${index === value ? c.ink : c.line}] bg-[${index === value ? c.ink : c.paper}] hover:opacity-80 focus-visible:border-focus`
+		label,
+		tw: actionStyle(index === value, true) + " px-2.5"
 	}, T(label, { tw: `text-[11px] font-medium text-[${index === value ? c.paper : c.muted}]` })))));
 }
 // src/trace.ts
@@ -526,13 +539,13 @@ function trace(model) {
 	const names = [t(lang, "下行", "Download"), t(lang, "上行", "Upload")];
 	const name = names[key === "down" ? 0 : 1];
 	const c = palette();
-	return h("Column", { tw: live ? "pt-3" : "pt-4 gap-3" }, !live && h("Row", { tw: "items-center h-7 gap-3" }, T((both ? t(lang, "速率", "RATE") : name.toUpperCase()) + " / Mbps", { tw: `flex-1 text-[12px] text-[${c.muted}]` }), both && segments("direction", names.map((name) => name.toUpperCase()), key === "down" ? 0 : 1, model.selectDirection)), holdingDownload && T(name.toUpperCase() + " / Mbps", { tw: `h-6 text-[11px] text-[${c.muted}]` }), h("Column", { tw: "pr-1.5" }, h("Chart", {
+	return h("Column", { tw: live ? "pt-3" : `mt-3 p-2 gap-2 border border-[${c.line}] bg-[${c.field}]` }, !live && h("Row", { tw: "items-center h-7 gap-3" }, T((both ? t(lang, "速率", "RATE") : name.toUpperCase()) + " / Mbps", { tw: `flex-1 text-[12px] text-[${c.muted}]` }), both && segments("direction", names.map((name) => name.toUpperCase()), key === "down" ? 0 : 1, model.selectDirection)), holdingDownload && T(name.toUpperCase() + " / Mbps", { tw: `h-6 text-[11px] text-[${c.muted}]` }), h("Column", { tw: "pr-1.5" }, h("Chart", {
 		type: "area",
 		xKind: "number",
 		xDomain: [0, 10],
 		xTicks: 3,
 		yTicks: 3,
-		height: holdingDownload ? 88 : 112,
+		height: live ? holdingDownload ? 88 : 112 : 102,
 		axes: true,
 		grid: true,
 		theme: { gridColor: c.line },
@@ -561,27 +574,40 @@ function bigMetric(key, label, value, change, lang) {
 	const c = palette();
 	return h("Column", {
 		key,
-		tw: `flex-1 min-w-0 px-3 py-2.5 gap-1 bg-[${c.field}]`
-	}, T(label + " / Mbps", {
+		tw: `flex-1 min-w-0 py-3 gap-1 bg-[${c.paper}] ${key === "metric-up" ? "pl-4" : "pr-3"}`
+	}, h("Row", { tw: "items-center gap-1.5" }, h("Icon", {
+		name: key === "metric-up" ? "ri:arrow-up-line" : "ri:arrow-down-line",
+		width: 14,
+		height: 14,
+		textColor: c.accent
+	}), T(label + " / Mbps", {
 		letterSpacing: .6,
 		tw: `text-[11px] text-[${c.muted}]`
-	}), T(formatMbps(value), { tw: "text-[32px] font-medium leading-tight tabular-nums" }), change ? T(t(lang, "较上次 ", "PREV ") + change, { tw: `text-[11px] text-[${c.muted}]` }) : null);
+	})), T(formatMbps(value), {
+		fontSize: formatMbps(value).length > 7 ? 25 : 34,
+		letterSpacing: -1,
+		tw: "h-[41px] font-medium leading-tight tabular-nums truncate"
+	}), change ? T(t(lang, "较上次 ", "PREV ") + change, { tw: `text-[11px] text-[${c.muted}]` }) : null);
 }
 function heading(model) {
 	const { lang, state, running, stage } = model;
 	const c = palette();
 	const time = !running && state.updatedAt ? when(state.updatedAt, lang) : "";
 	const phase = stage === "ping" ? "01 / 03" : stage === "down" ? "02 / 03" : "03 / 03";
-	return h("Column", { tw: `pb-3 border-b border-[${c.line}] gap-1` }, h("Row", { tw: "items-center justify-between" }, T("CLOUDFLARE", {
+	return h("Column", { tw: `pb-3 border-b border-[${c.line}] gap-1` }, h("Row", { tw: "items-center justify-between" }, h("Row", { tw: "items-center gap-1.5" }, h("Box", {
+		width: 6,
+		height: 6,
+		background: c.accent
+	}), T("CLOUDFLARE", {
 		letterSpacing: 1.4,
 		tw: `text-[10px] text-[${c.muted}]`
-	}), T(time ? t(lang, "上次完成", "LAST RUN") : running ? phase : "", {
+	})), T(time ? t(lang, "上次完成", "LAST RUN") : running ? phase : "", {
 		letterSpacing: .9,
 		tw: `text-[10px] text-[${c.muted}]`
 	})), h("Row", { tw: "items-center gap-2" }, T("SPEEDTEST", {
 		letterSpacing: 1.4,
 		tw: "font-sans text-[29px] font-semibold leading-none shrink-0"
-	}), T(time || stageLabel(model), { tw: `flex-1 min-w-0 text-right ${time ? "text-[18px]" : "text-[12px]"} text-[${c.accent}]` })));
+	}), T(time || stageLabel(model), { tw: `flex-1 min-w-0 text-right ${time && time.length <= 5 ? "text-[18px]" : "text-[12px]"} text-[${c.accent}]` })));
 }
 function historyRow(run, lang) {
 	return h("Row", {
@@ -604,24 +630,107 @@ function metrics({ lang, shown, running, state }) {
 	const previous = state.history.at(-2);
 	const metric = (key, label) => bigMetric("metric-" + key, label, shown[key], running ? "" : delta(shown[key], previous?.[key]), lang);
 	const c = palette();
-	const latency = (label, value) => h("Row", { tw: `flex-1 items-center justify-between bg-[${c.field}] px-3 h-10` }, T(label, {
+	const latency = (label, value, trailing = false) => h("Row", { tw: `flex-1 items-center justify-between bg-[${c.paper}] ${trailing ? "pl-4" : "pr-4"} h-9` }, T(label, {
 		letterSpacing: .6,
 		tw: `text-[11px] text-[${c.muted}]`
 	}), T(value === null ? "—" : value + " ms", { tw: "text-[14px] font-medium tabular-nums" }));
-	return h("Column", { tw: `mt-4 border border-[${c.line}] bg-[${c.line}] gap-px` }, h("Row", { tw: "gap-px" }, metric("down", t(lang, "下行", "DOWNLOAD")), metric("up", t(lang, "上行", "UPLOAD"))), h("Row", { tw: "gap-px" }, latency(t(lang, "延迟", "LATENCY"), shown.ping), latency(t(lang, "抖动", "JITTER"), shown.jitter)));
+	return h("Column", { tw: `border-b border-[${c.line}] bg-[${c.line}] gap-px` }, h("Row", { tw: "gap-px" }, metric("down", t(lang, "下行", "DOWNLOAD")), metric("up", t(lang, "上行", "UPLOAD"))), h("Row", { tw: "gap-px" }, latency(t(lang, "延迟", "LATENCY"), shown.ping), latency(t(lang, "抖动", "JITTER"), shown.jitter, true)));
+}
+function reportAction(name, label, onClick, report) {
+	return h("ButtonBase", {
+		label,
+		tooltip: label,
+		onClick,
+		...report ? { dragData: { text: report } } : {},
+		tw: actionStyle(false) + " w-9"
+	}, h("Icon", {
+		name,
+		width: 16,
+		height: 16,
+		textColor: palette().ink
+	}));
+}
+function action(label, onClick, primary, full = false) {
+	const c = palette();
+	return h("ButtonBase", {
+		label,
+		onClick,
+		tw: actionStyle(primary) + (full ? " w-full" : " px-3")
+	}, T(label, {
+		textColor: primary ? c.paper : c.ink,
+		tw: "font-mono font-medium text-[12px]"
+	}));
+}
+function confirmClear({ lang, confirmClear }) {
+	const c = palette();
+	const title = t(lang, "清空测速历史？", "Clear speed test history?");
+	const cancel = () => confirmClear(0);
+	return h("DialogBase", {
+		key: "confirm-clear",
+		open: true,
+		onOpenChange: (open) => {
+			if (!open) cancel();
+		}
+	}, h("Part", {
+		name: "backdrop",
+		background: "#00000080"
+	}), h("Part", {
+		name: "panel",
+		role: "alertDialog",
+		label: title,
+		width: 330,
+		padding: 18,
+		gap: 10,
+		background: c.paper,
+		borderWidth: 1,
+		borderColor: c.line
+	}, T(title, {
+		textColor: c.ink,
+		tw: "font-sans text-[17px] font-semibold"
+	}), T(t(lang, "历史和上次结果将被清除", "History and the last result will be cleared"), {
+		wrap: true,
+		textColor: c.muted,
+		tw: "font-sans text-[13px]"
+	}), h("Row", { tw: "gap-2 pt-2" }, h("Spacer"), action(t(lang, "取消", "Cancel"), cancel, false), action(t(lang, "清空历史", "Clear history"), () => confirmClear(1), true))));
+}
+function feedback({ lang, toast, dismissToast }) {
+	if (!toast) return null;
+	const c = palette();
+	const close = t(lang, "关闭", "Dismiss");
+	return h("ToastBase", {
+		key: "feedback",
+		title: toast.title,
+		type: toast.type,
+		timeout: 2.2,
+		onClose: dismissToast
+	}, h("Part", {
+		name: "root",
+		background: c.ink,
+		tw: "flex-row items-center self-center gap-3 pl-3 pr-1 py-1 mb-4"
+	}, h("Icon", {
+		name: toast.type === "error" ? "ri:error-warning-line" : "ri:check-line",
+		width: 15,
+		height: 15,
+		textColor: c.paper
+	}), T(toast.title, {
+		textColor: c.paper,
+		tw: "font-mono text-[12px]"
+	}), h("Part", {
+		name: "closeButton",
+		label: close,
+		tooltip: close,
+		tw: "size-7 cursor-pointer hover:opacity-80 active:opacity-70 focus-visible:opacity-70"
+	}, h("Icon", {
+		name: "ri:close-line",
+		width: 15,
+		height: 15,
+		textColor: c.paper
+	}))));
 }
 function actions(model) {
 	const { lang, running, state } = model;
 	const c = palette();
-	return [h("Row", { tw: "pt-4 gap-3 items-center" }, h(running ? "Button" : "PrimaryButton", {
-		text: running ? t(lang, "取消测速", "Cancel test") : state.updatedAt ? t(lang, "重新测速", "Test again") : t(lang, "开始测速", "Start test"),
-		tw: "flex-1 " + actionStyle(!running),
-		onClick: model.toggleTest
-	}), state.updatedAt && !running ? h("Button", {
-		tw: actionStyle(false) + " px-[11px]",
-		text: t(lang, "复制结果", "Copy result"),
-		onClick: model.copy
-	}) : null), T(t(lang, "上下行各 10 秒，高速网络可能消耗大量流量。", "10s each way. Data usage varies with speed."), { tw: `pt-2 text-[11px] text-[${c.muted}]` })];
+	return [h("Column", { tw: "pt-3" }, action(running ? t(lang, "取消测速", "Cancel test") : state.updatedAt ? t(lang, "重新测速", "Test again") : t(lang, "开始测速", "Start test"), model.toggleTest, !running, true)), T(t(lang, "上下行各 10 秒，高速网络可能消耗大量流量。", "10s each way. Data usage varies with speed."), { tw: `pt-2 text-[11px] text-[${c.muted}]` })];
 }
 function historySection(model, recent) {
 	const { lang, state } = model;
@@ -629,28 +738,39 @@ function historySection(model, recent) {
 	return [
 		h("ButtonBase", {
 			fontWeight: 400,
-			tw: "flex-row items-center gap-3 mt-2 h-7 min-w-0 cursor-pointer hover:bg-surfaceHover active:bg-surfacePressed focus-visible:bg-surfacePressed",
+			tw: "flex-row items-center gap-3 mt-2 h-7 min-w-0 cursor-pointer hover:bg-text/5 active:bg-text/15 focus-visible:bg-text/10",
 			key: "history",
 			label: t(lang, "本机历史", "Local history"),
 			onClick: model.toggleHistory
-		}, T(t(lang, `本机历史 · ${state.history.length} 次`, `Local history · ${state.history.length}`), { tw: "flex-1 text-[12px] font-medium" }), T(historyOpen ? t(lang, "收起 −", "Hide −") : t(lang, "展开 ＋", "Show +"), { tw: "text-[12px] font-medium" })),
-		recent.length ? h("Row", { tw: "items-center h-[44px]" }, T(t(lang, `最近 ${recent.length} 次 · Mbps`, `Latest ${recent.length} · Mbps`), { tw: "flex-1 text-[11px] text-textMuted" }), h("Button", {
-			tw: actionStyle(false, true) + " px-3",
-			text: t(lang, "清空", "Clear"),
+		}, T(t(lang, `本机历史 · ${state.history.length} 次`, `Local history · ${state.history.length}`), { tw: "flex-1 text-[12px] font-medium" }), h("Icon", {
+			name: historyOpen ? "ri:arrow-up-s-line" : "ri:arrow-down-s-line",
+			width: 16,
+			height: 16,
+			textColor: palette().muted
+		})),
+		recent.length ? h("Row", { tw: "items-center h-[44px]" }, T(t(lang, `最近 ${recent.length} 次 · Mbps`, `Latest ${recent.length} · Mbps`), { tw: "flex-1 text-[11px] text-textMuted" }), h("ButtonBase", {
+			tw: actionStyle(false, true) + " w-7",
+			label: t(lang, "清空", "Clear"),
+			tooltip: t(lang, "清空测速历史", "Clear speed test history"),
 			onClick: model.requestClear
-		})) : null,
+		}, h("Icon", {
+			name: "ri:delete-bin-line",
+			width: 15,
+			height: 15,
+			textColor: palette().ink
+		}))) : null,
 		...recent.map((run) => historyRow(run, lang))
 	];
 }
 function mainPanel(model) {
-	const { lang, state, stage, running, error, toast } = model;
+	const { lang, state, stage, running, error } = model;
 	const recent = !running && model.history !== "closed" ? state.history.slice(-5).reverse() : [];
 	const chart = trace(model);
 	const hasHistory = state.history.length > 0 && !running;
 	const firstRun = !running && !state.updatedAt;
 	const notice = firstRun ? "" : stage === "cancelled" ? t(lang, "测速已取消，保留上次结果", "Test cancelled. Last result kept.") : error;
 	const c = palette();
-	return panel(400, firstRun ? 233 : 309 + (running ? 20 : 0) + (chart ? running ? 124 : 168 : 0) + (notice ? 26 : 0) + (state.history.length > 1 && !running ? 17 : 0) + (hasHistory ? 30 : 0) + (recent.length ? 50 + recent.length * 29 : 0), [
+	return panel(400, firstRun ? 233 : 307 + (running ? 20 : 44) + (running ? 124 : chart ? 168 : 0) + (notice ? 26 : 0) + (state.history.length > 1 && !running ? 17 : 0) + (hasHistory ? 30 : 0) + (recent.length ? 50 + recent.length * 29 : 0), [
 		heading(model),
 		notice ? T(notice, { tw: `pt-3 text-[12px] text-[${c.muted}]` }) : null,
 		running ? h("Column", { tw: "pt-4" }, h("Progress", {
@@ -659,31 +779,25 @@ function mainPanel(model) {
 			background: c.line,
 			value: stage === "ping" || stage === "prepareUpload" ? -1 : model.elapsed / 10
 		})) : null,
-		chart,
 		firstRun ? h("Column", { tw: "flex-1 pt-4 gap-2" }, T(t(lang, "测量下行、上行和延迟", "Measure download, upload and latency"), { tw: "font-sans text-[16px] font-semibold" }), T(error || t(lang, "测速结果仅保存在本机。", "Results stay on this device."), { tw: `text-[12px] text-[${c.muted}]` })) : metrics(model),
+		chart ?? (running ? h("Column", {
+			height: 124,
+			center: true
+		}, T(t(lang, "等待速率采样…", "Waiting for speed samples…"), { tw: `text-[12px] text-[${c.muted}]` })) : null),
+		!running && state.updatedAt ? h("Row", { tw: "items-center gap-2 pt-2" }, T(t(lang, "测速报告", "TEST REPORT"), {
+			letterSpacing: .7,
+			tw: `flex-1 text-[11px] text-[${c.muted}]`
+		}), reportAction("ri:file-copy-line", t(lang, "复制结果", "Copy result"), model.copy, model.report), model.share ? reportAction("ri:share-forward-line", t(lang, "分享", "Share"), model.share) : null) : null,
 		...actions(model),
 		...hasHistory ? historySection(model, recent) : [],
-		h("AlertDialog", {
-			open: model.history === "confirm",
-			title: t(lang, "清空测速历史？", "Clear speed test history?"),
-			message: t(lang, "历史和上次结果将被清除", "History and the last result will be cleared"),
-			buttons: [t(lang, "取消", "Cancel"), t(lang, "清空", "Clear")],
-			onAction: model.confirmClear,
-			onDismiss: () => model.confirmClear(0)
-		}),
-		h("Toast", {
-			open: !!toast,
-			title: toast?.title ?? "",
-			type: toast?.type ?? "success",
-			timeout: 2.2,
-			onClose: model.dismissToast
-		})
+		model.history === "confirm" && confirmClear(model),
+		feedback(model)
 	]);
 }
 // src/tray.ts
 function speedIcon(running, value) {
 	let color = "#9ca3af";
-	if (running) color = "#3b82f6";
+	if (running) color = "#f48120";
 	else if (value != null) color = value >= 100 ? "#22c55e" : value >= 20 ? "#f59e0b" : "#ef4444";
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"><path fill="${color}" d="M20 13c0 2.21-.895 4.21-2.343 5.657l1.414 1.414A9.97 9.97 0 0 0 22 13c0-5.523-4.477-10-10-10S2 7.477 2 13a9.97 9.97 0 0 0 2.929 7.071l1.414-1.414A8 8 0 1 1 20 13m-4.707-4.707l-4.5 4.5l1.414 1.414l4.5-4.5z"/></svg>`;
 	return "data:image/svg+xml," + encodeURIComponent(svg);
@@ -712,9 +826,10 @@ function tray(model) {
 // src/widget.ts
 function widgets(lang, state) {
 	const build = (family) => widget(lang, state, family);
+	const windows = $metrix.platform === "windows";
 	return {
-		small: build("small"),
-		medium: build("medium"),
+		small: build(windows ? "medium" : "small"),
+		medium: build(windows ? "small" : "medium"),
 		large: build("large")
 	};
 }
@@ -744,15 +859,21 @@ function widgetSpeed(label, value, size) {
 		gap: 3,
 		alignItems: "end"
 	}, wText(formatMbps(value), {
-		fontSize: size,
-		fontWeight: 700
+		fontSize: formatMbps(value).length > 6 ? size - 5 : size,
+		fontWeight: 600
 	}), wText("Mbps", {
 		fontSize: 10,
 		color: "secondary"
 	})));
 }
 function widget(lang, state, family) {
-	const header = h("Row", { alignItems: "center" }, wText("SPEEDTEST", {
+	const header = h("Row", {
+		alignItems: "center",
+		gap: 6
+	}, wText("▰", {
+		fontSize: 12,
+		color: palette().accent
+	}), wText("SPEEDTEST", {
 		fontSize: 14,
 		fontWeight: 700
 	}), h("Spacer"), state.updatedAt && family !== "small" ? wText(when(state.updatedAt, lang), {
@@ -762,12 +883,15 @@ function widget(lang, state, family) {
 	if (!state.updatedAt) return wNote(header, t(lang, "尚未测速", "No tests yet"), t(lang, "打开看板开始测速", "Open the dashboard to run a test"));
 	const ping = `${t(lang, "延迟", "Ping")} ${state.ping ?? "—"} ms`;
 	const jitter = `${t(lang, "抖动", "Jitter")} ${state.jitter ?? "—"} ms`;
-	if (family === "small") return h("Column", { gap: 6 }, header, h("Spacer"), widgetSpeed(t(lang, "下行", "Download"), state.down, 26), wText(`${t(lang, "上行", "Up")} ${formatMbps(state.up)} · ${ping}`, {
+	if (family === "small") return h("Column", { gap: 6 }, header, h("Spacer"), widgetSpeed(t(lang, "下行", "Download"), state.down, 26), wText(`↑ ${formatMbps(state.up)} Mbps`, {
+		fontSize: 11,
+		color: "secondary"
+	}), wText(ping, {
 		fontSize: 11,
 		color: "secondary"
 	}), h("Spacer"), wText(when(state.updatedAt, lang), {
 		fontSize: 11,
-		color: "secondary"
+		color: palette().accent
 	}));
 	if (family === "large" && state.history.length < 2) return h("Column", { gap: 12 }, header, h("Spacer"), widgetSpeed(t(lang, "下行", "Download"), state.down, 42), h("Divider"), widgetSpeed(t(lang, "上行", "Upload"), state.up, 42), h("Spacer"), h("Row", { alignItems: "center" }, wText(ping, { fontSize: 14 }), h("Spacer"), wText(jitter, { fontSize: 14 })));
 	const download = h("Row", {
@@ -793,7 +917,10 @@ function widget(lang, state, family) {
 		fontSize: 12,
 		color: "secondary"
 	}));
-	if (family === "medium") return h("Column", { gap: 10 }, header, h("Spacer"), download, stats, h("Spacer"));
+	if (family === "medium") return h("Column", { gap: 9 }, header, h("Spacer"), h("Row", {
+		alignItems: "center",
+		gap: 12
+	}, widgetSpeed(t(lang, "下行", "Download"), state.down, 24), h("Spacer"), widgetSpeed(t(lang, "上行", "Upload"), state.up, 24)), h("Divider"), h("Row", {}, wText(ping, { fontSize: 12 }), h("Spacer"), wText(jitter, { fontSize: 12 })), h("Spacer"));
 	const downs = state.history.flatMap((run) => run.down == null ? [] : [run.down]);
 	const recent = state.history.slice(-5).reverse();
 	return h("Column", { gap: 10 }, header, download, stats, downs.length > 1 ? h("Chart", {

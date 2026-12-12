@@ -42,20 +42,20 @@ export function prefersDark(): boolean {
 }
 
 const light = {
-  paper: "#f6f8fa",
+  paper: "#faf9f7",
   ink: "#07090c",
   muted: "#495668",
-  field: "#edf1f5",
+  field: "#f4f2ef",
   line: "#c5cbd3",
-  accent: "#006b99",
+  accent: "#a43d00",
 };
 const dark = {
   paper: "#000000",
   ink: "#ffffff",
   muted: "#9aa0ad",
-  field: "#040608",
+  field: "#0e0e0e",
   line: "#2e2e2e",
-  accent: "#38bdf8",
+  accent: "#ff923e",
 };
 
 export function palette() {
@@ -76,7 +76,7 @@ export function panel(width: number, height: number, children: Child[]): VNode {
     h(
       "Themed",
       {
-        theme: prefersDark() ? "dark" : "light",
+        theme: prefersDark() ? "vantablack" : "white",
         tw: `size-full bg-[${c.paper}] text-[${c.ink}] p-[17px] font-mono tabular-nums`,
       },
       ...children,
@@ -86,7 +86,7 @@ export function panel(width: number, height: number, children: Child[]): VNode {
 
 export function actionStyle(primary: boolean, compact = false): string {
   const c = palette();
-  return `${compact ? "h-7" : "h-9"} rounded-none border border-[${primary ? c.ink : c.line}] font-mono font-medium text-[12px] bg-[${primary ? c.ink : c.paper}] text-[${primary ? c.paper : c.ink}] hover:opacity-80 active:opacity-70 focus-visible:border-focus`;
+  return `${compact ? "h-7" : "h-9"} items-center justify-center cursor-pointer border border-[${primary ? c.ink : c.line}] bg-[${primary ? c.ink : c.paper}] ${primary ? "hover:opacity-80" : "hover:bg-text/10"} active:opacity-70 focus-visible:border-[${c.accent}]`;
 }
 
 export function segments(
@@ -108,8 +108,8 @@ export function segments(
           {
             name: "segment",
             index,
-            center: true,
-            tw: `px-2.5 h-full cursor-pointer border border-[${index === value ? c.ink : c.line}] bg-[${index === value ? c.ink : c.paper}] hover:opacity-80 focus-visible:border-focus`,
+            label,
+            tw: actionStyle(index === value, true) + " px-2.5",
           },
           T(label, { tw: `text-[11px] font-medium text-[${index === value ? c.paper : c.muted}]` }),
         ),

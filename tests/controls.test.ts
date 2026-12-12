@@ -99,13 +99,16 @@ test("requires confirmation to clear history and preserves it on cancellation", 
   const view = renderZh();
   assert.ok(!text(view.panel).includes("清空"));
   click(find(view.panel, "本机历史"));
-  const item = nodes(renderZh().panel).find((node) => node.props?.text === "清空")!;
-  (item.props!.onClick as () => void)();
-  const dialog = nodes(renderZh().panel).find(
-    (node) => node.type === "AlertDialog" && node.props?.open,
-  );
-  assert.ok(dialog);
-  (dialog.props!.onDismiss as () => void)();
+  for (const dismiss of ["cancel", "escape"]) {
+    click(find(renderZh().panel, "清空"));
+    assert.match(text(renderZh().panel), /清空测速历史？/);
+    if (dismiss === "cancel") click(find(renderZh().panel, "取消"));
+    else {
+      const dialog = nodes(renderZh().panel).find((node) => node.props?.open)!;
+      (dialog.props!.onOpenChange as (open: boolean) => void)(false);
+    }
+    assert.doesNotMatch(text(renderZh().panel), /清空测速历史？/);
+  }
   assert.deepEqual(JSON.parse(localStorage.getItem(key)!).history, previous.history);
 });
 
@@ -250,7 +253,10 @@ test("shows a failed latency test inline and keeps the last result available", a
     await settled();
     const result = speed.render(env);
     assert.match(text(result.panel), /Latency test failed/);
-    assert.ok(!nodes(result.panel).some((n) => n.props?.tooltip));
+    assert.deepEqual(
+      nodes(result.panel).flatMap((n) => (n.props?.tooltip ? [n.props.tooltip] : [])),
+      existing ? ["Copy result"] : [],
+    );
     assert.equal(text(result.panel).includes("80.0"), existing);
     if (existing) {
       assert.match(text(result.panel), /LAST RUN/);
@@ -272,23 +278,37 @@ test("reports copy success and failure and returns to the initial view after con
       click(find(render().panel, "Copy result"));
       await settled();
       assert.equal(writeText.mock.calls.length, 1);
-      const toast = nodes(render().panel).find((n) => n.type === "Toast")!.props!;
-      assert.equal(toast.open, true);
-      assert.equal(toast.title, ok ? "Result copied" : "Copy failed");
-      (toast.onClose as () => void)();
+      const message = ok ? "Result copied" : "Copy failed";
+      assert.ok(text(render().panel).includes(message));
+      const toast = nodes(render().panel).find((n) => n.props?.title === message)!;
+      (toast.props!.onClose as () => void)();
+      assert.ok(!text(render().panel).includes(message));
     } finally {
       vi.unstubAllGlobals();
     }
   }
   click(find(render().panel, "Local history"));
   click(find(render().panel, "Clear"));
-  const confirm = nodes(render().panel).find(
-    (n) => n.type === "AlertDialog" && n.props?.open,
-  )!.props!;
-  (confirm.onAction as (choice: number) => void)(1);
+  click(find(render().panel, "Clear history"));
   const cleared = render();
   assert.match(text(cleared.panel), /Start test/);
   assert.doesNotMatch(text(cleared.panel), /Local history|Copy result|Latency test failed/);
   assert.match(text(cleared.widget?.large), /No tests yet/);
   assert.equal(cleared.tray?.tooltip, undefined);
+});
+
+test("offers a draggable report and native sharing only for completed results", async () => {
+  const share = vi.fn(async (_data: { text: string }) => {});
+  vi.stubGlobal("navigator", { share });
+  try {
+    assert.ok(!nodes(renderZh().panel).some((n) => n.props?.text === "分享"));
+    localStorage.setItem(key, JSON.stringify(previous));
+    const { panel } = renderZh();
+    const report = find(panel, "复制结果").props!.dragData as { text: string };
+    assert.match(report.text, /down 80.0 Mbps/);
+    await click(find(panel, "分享"));
+    assert.deepEqual(share.mock.calls, [[report]]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

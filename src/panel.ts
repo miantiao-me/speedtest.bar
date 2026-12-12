@@ -22,9 +22,26 @@ function bigMetric(
   const c = palette();
   return h(
     "Column",
-    { key, tw: `flex-1 min-w-0 px-3 py-2.5 gap-1 bg-[${c.field}]` },
-    T(label + " / Mbps", { letterSpacing: 0.6, tw: `text-[11px] text-[${c.muted}]` }),
-    T(formatMbps(value), { tw: "text-[32px] font-medium leading-tight tabular-nums" }),
+    {
+      key,
+      tw: `flex-1 min-w-0 py-3 gap-1 bg-[${c.paper}] ${key === "metric-up" ? "pl-4" : "pr-3"}`,
+    },
+    h(
+      "Row",
+      { tw: "items-center gap-1.5" },
+      h("Icon", {
+        name: key === "metric-up" ? "ri:arrow-up-line" : "ri:arrow-down-line",
+        width: 14,
+        height: 14,
+        textColor: c.accent,
+      }),
+      T(label + " / Mbps", { letterSpacing: 0.6, tw: `text-[11px] text-[${c.muted}]` }),
+    ),
+    T(formatMbps(value), {
+      fontSize: formatMbps(value).length > 7 ? 25 : 34,
+      letterSpacing: -1,
+      tw: "h-[41px] font-medium leading-tight tabular-nums truncate",
+    }),
     change
       ? T(t(lang, "较上次 ", "PREV ") + change, { tw: `text-[11px] text-[${c.muted}]` })
       : null,
@@ -42,7 +59,12 @@ function heading(model: Model): VNode {
     h(
       "Row",
       { tw: "items-center justify-between" },
-      T("CLOUDFLARE", { letterSpacing: 1.4, tw: `text-[10px] text-[${c.muted}]` }),
+      h(
+        "Row",
+        { tw: "items-center gap-1.5" },
+        h("Box", { width: 6, height: 6, background: c.accent }),
+        T("CLOUDFLARE", { letterSpacing: 1.4, tw: `text-[10px] text-[${c.muted}]` }),
+      ),
       T(time ? t(lang, "上次完成", "LAST RUN") : running ? phase : "", {
         letterSpacing: 0.9,
         tw: `text-[10px] text-[${c.muted}]`,
@@ -56,7 +78,7 @@ function heading(model: Model): VNode {
         tw: "font-sans text-[29px] font-semibold leading-none shrink-0",
       }),
       T(time || stageLabel(model), {
-        tw: `flex-1 min-w-0 text-right ${time ? "text-[18px]" : "text-[12px]"} text-[${c.accent}]`,
+        tw: `flex-1 min-w-0 text-right ${time && time.length <= 5 ? "text-[18px]" : "text-[12px]"} text-[${c.accent}]`,
       }),
     ),
   );
@@ -107,16 +129,18 @@ function metrics({ lang, shown, running, state }: Model) {
       lang,
     );
   const c = palette();
-  const latency = (label: string, value: number | null) =>
+  const latency = (label: string, value: number | null, trailing = false) =>
     h(
       "Row",
-      { tw: `flex-1 items-center justify-between bg-[${c.field}] px-3 h-10` },
+      {
+        tw: `flex-1 items-center justify-between bg-[${c.paper}] ${trailing ? "pl-4" : "pr-4"} h-9`,
+      },
       T(label, { letterSpacing: 0.6, tw: `text-[11px] text-[${c.muted}]` }),
       T(value === null ? "—" : value + " ms", { tw: "text-[14px] font-medium tabular-nums" }),
     );
   return h(
     "Column",
-    { tw: `mt-4 border border-[${c.line}] bg-[${c.line}] gap-px` },
+    { tw: `border-b border-[${c.line}] bg-[${c.line}] gap-px` },
     h(
       "Row",
       { tw: "gap-px" },
@@ -127,7 +151,109 @@ function metrics({ lang, shown, running, state }: Model) {
       "Row",
       { tw: "gap-px" },
       latency(t(lang, "延迟", "LATENCY"), shown.ping),
-      latency(t(lang, "抖动", "JITTER"), shown.jitter),
+      latency(t(lang, "抖动", "JITTER"), shown.jitter, true),
+    ),
+  );
+}
+
+function reportAction(name: string, label: string, onClick: () => void, report?: string) {
+  return h(
+    "ButtonBase",
+    {
+      label,
+      tooltip: label,
+      onClick,
+      ...(report ? { dragData: { text: report } } : {}),
+      tw: actionStyle(false) + " w-9",
+    },
+    h("Icon", { name, width: 16, height: 16, textColor: palette().ink }),
+  );
+}
+
+function action(label: string, onClick: () => void, primary: boolean, full = false) {
+  const c = palette();
+  return h(
+    "ButtonBase",
+    { label, onClick, tw: actionStyle(primary) + (full ? " w-full" : " px-3") },
+    T(label, { textColor: primary ? c.paper : c.ink, tw: "font-mono font-medium text-[12px]" }),
+  );
+}
+
+function confirmClear({ lang, confirmClear }: Model) {
+  const c = palette();
+  const title = t(lang, "清空测速历史？", "Clear speed test history?");
+  const cancel = () => confirmClear(0);
+  return h(
+    "DialogBase",
+    {
+      key: "confirm-clear",
+      open: true,
+      onOpenChange: (open: boolean) => {
+        if (!open) cancel();
+      },
+    },
+    h("Part", { name: "backdrop", background: "#00000080" }),
+    h(
+      "Part",
+      {
+        name: "panel",
+        role: "alertDialog",
+        label: title,
+        width: 330,
+        padding: 18,
+        gap: 10,
+        background: c.paper,
+        borderWidth: 1,
+        borderColor: c.line,
+      },
+      T(title, { textColor: c.ink, tw: "font-sans text-[17px] font-semibold" }),
+      T(t(lang, "历史和上次结果将被清除", "History and the last result will be cleared"), {
+        wrap: true,
+        textColor: c.muted,
+        tw: "font-sans text-[13px]",
+      }),
+      h(
+        "Row",
+        { tw: "gap-2 pt-2" },
+        h("Spacer"),
+        action(t(lang, "取消", "Cancel"), cancel, false),
+        action(t(lang, "清空历史", "Clear history"), () => confirmClear(1), true),
+      ),
+    ),
+  );
+}
+
+function feedback({ lang, toast, dismissToast }: Model) {
+  if (!toast) return null;
+  const c = palette();
+  const close = t(lang, "关闭", "Dismiss");
+  return h(
+    "ToastBase",
+    { key: "feedback", title: toast.title, type: toast.type, timeout: 2.2, onClose: dismissToast },
+    h(
+      "Part",
+      {
+        name: "root",
+        background: c.ink,
+        tw: "flex-row items-center self-center gap-3 pl-3 pr-1 py-1 mb-4",
+      },
+      h("Icon", {
+        name: toast.type === "error" ? "ri:error-warning-line" : "ri:check-line",
+        width: 15,
+        height: 15,
+        textColor: c.paper,
+      }),
+      T(toast.title, { textColor: c.paper, tw: "font-mono text-[12px]" }),
+      h(
+        "Part",
+        {
+          name: "closeButton",
+          label: close,
+          tooltip: close,
+          tw: "size-7 cursor-pointer hover:opacity-80 active:opacity-70 focus-visible:opacity-70",
+        },
+        h("Icon", { name: "ri:close-line", width: 15, height: 15, textColor: c.paper }),
+      ),
     ),
   );
 }
@@ -137,24 +263,18 @@ function actions(model: Model) {
   const c = palette();
   return [
     h(
-      "Row",
-      { tw: "pt-4 gap-3 items-center" },
-      h(running ? "Button" : "PrimaryButton", {
-        text: running
+      "Column",
+      { tw: "pt-3" },
+      action(
+        running
           ? t(lang, "取消测速", "Cancel test")
           : state.updatedAt
             ? t(lang, "重新测速", "Test again")
             : t(lang, "开始测速", "Start test"),
-        tw: "flex-1 " + actionStyle(!running),
-        onClick: model.toggleTest,
-      }),
-      state.updatedAt && !running
-        ? h("Button", {
-            tw: actionStyle(false) + " px-[11px]",
-            text: t(lang, "复制结果", "Copy result"),
-            onClick: model.copy,
-          })
-        : null,
+        model.toggleTest,
+        !running,
+        true,
+      ),
     ),
     T(
       t(
@@ -175,7 +295,7 @@ function historySection(model: Model, recent: Run[]) {
       "ButtonBase",
       {
         fontWeight: 400,
-        tw: "flex-row items-center gap-3 mt-2 h-7 min-w-0 cursor-pointer hover:bg-surfaceHover active:bg-surfacePressed focus-visible:bg-surfacePressed",
+        tw: "flex-row items-center gap-3 mt-2 h-7 min-w-0 cursor-pointer hover:bg-text/5 active:bg-text/15 focus-visible:bg-text/10",
         key: "history",
         label: t(lang, "本机历史", "Local history"),
         onClick: model.toggleHistory,
@@ -184,8 +304,11 @@ function historySection(model: Model, recent: Run[]) {
         t(lang, `本机历史 · ${state.history.length} 次`, `Local history · ${state.history.length}`),
         { tw: "flex-1 text-[12px] font-medium" },
       ),
-      T(historyOpen ? t(lang, "收起 −", "Hide −") : t(lang, "展开 ＋", "Show +"), {
-        tw: "text-[12px] font-medium",
+      h("Icon", {
+        name: historyOpen ? "ri:arrow-up-s-line" : "ri:arrow-down-s-line",
+        width: 16,
+        height: 16,
+        textColor: palette().muted,
       }),
     ),
     recent.length
@@ -195,11 +318,21 @@ function historySection(model: Model, recent: Run[]) {
           T(t(lang, `最近 ${recent.length} 次 · Mbps`, `Latest ${recent.length} · Mbps`), {
             tw: "flex-1 text-[11px] text-textMuted",
           }),
-          h("Button", {
-            tw: actionStyle(false, true) + " px-3",
-            text: t(lang, "清空", "Clear"),
-            onClick: model.requestClear,
-          }),
+          h(
+            "ButtonBase",
+            {
+              tw: actionStyle(false, true) + " w-7",
+              label: t(lang, "清空", "Clear"),
+              tooltip: t(lang, "清空测速历史", "Clear speed test history"),
+              onClick: model.requestClear,
+            },
+            h("Icon", {
+              name: "ri:delete-bin-line",
+              width: 15,
+              height: 15,
+              textColor: palette().ink,
+            }),
+          ),
         )
       : null,
     ...recent.map((run) => historyRow(run, lang)),
@@ -207,7 +340,7 @@ function historySection(model: Model, recent: Run[]) {
 }
 
 export function mainPanel(model: Model): VNode {
-  const { lang, state, stage, running, error, toast } = model;
+  const { lang, state, stage, running, error } = model;
   const recent = !running && model.history !== "closed" ? state.history.slice(-5).reverse() : [];
   const chart = trace(model);
   const hasHistory = state.history.length > 0 && !running;
@@ -222,9 +355,9 @@ export function mainPanel(model: Model): VNode {
     400,
     firstRun
       ? 233
-      : 309 +
-          (running ? 20 : 0) +
-          (chart ? (running ? 124 : 168) : 0) +
+      : 307 +
+          (running ? 20 : 44) +
+          (running ? 124 : chart ? 168 : 0) +
           (notice ? 26 : 0) +
           (state.history.length > 1 && !running ? 17 : 0) +
           (hasHistory ? 30 : 0) +
@@ -245,7 +378,6 @@ export function mainPanel(model: Model): VNode {
             }),
           )
         : null,
-      chart,
       firstRun
         ? h(
             "Column",
@@ -258,23 +390,39 @@ export function mainPanel(model: Model): VNode {
             }),
           )
         : metrics(model),
+      chart ??
+        (running
+          ? h(
+              "Column",
+              { height: 124, center: true },
+              T(t(lang, "等待速率采样…", "Waiting for speed samples…"), {
+                tw: `text-[12px] text-[${c.muted}]`,
+              }),
+            )
+          : null),
+      !running && state.updatedAt
+        ? h(
+            "Row",
+            { tw: "items-center gap-2 pt-2" },
+            T(t(lang, "测速报告", "TEST REPORT"), {
+              letterSpacing: 0.7,
+              tw: `flex-1 text-[11px] text-[${c.muted}]`,
+            }),
+            reportAction(
+              "ri:file-copy-line",
+              t(lang, "复制结果", "Copy result"),
+              model.copy,
+              model.report,
+            ),
+            model.share
+              ? reportAction("ri:share-forward-line", t(lang, "分享", "Share"), model.share)
+              : null,
+          )
+        : null,
       ...actions(model),
       ...(hasHistory ? historySection(model, recent) : []),
-      h("AlertDialog", {
-        open: model.history === "confirm",
-        title: t(lang, "清空测速历史？", "Clear speed test history?"),
-        message: t(lang, "历史和上次结果将被清除", "History and the last result will be cleared"),
-        buttons: [t(lang, "取消", "Cancel"), t(lang, "清空", "Clear")],
-        onAction: model.confirmClear,
-        onDismiss: () => model.confirmClear(0),
-      }),
-      h("Toast", {
-        open: !!toast,
-        title: toast?.title ?? "",
-        type: toast?.type ?? "success",
-        timeout: 2.2,
-        onClose: model.dismissToast,
-      }),
+      model.history === "confirm" && confirmClear(model),
+      feedback(model),
     ],
   );
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vite-plus/test";
 import { createDashboard } from "../src/index.ts";
-import { click, find, host, nodes, requestURL, settled, pendingFetch, text } from "./helpers.ts";
+import { click, find, host, requestURL, settled, pendingFetch, text } from "./helpers.ts";
 
 let speed: ReturnType<typeof createDashboard>;
 const env = { inputs: { lang: "en" } };
@@ -111,12 +111,8 @@ test("failed persistence does not report completion, play sound or discard saved
   assert.equal(beep.mock.calls.length, 0);
   press("Local history");
   press("Clear");
-  const confirm = nodes(view().panel).find((n) => n.type === "AlertDialog")!.props!;
-  (confirm.onAction as (index: number) => void)(1);
-  assert.equal(
-    nodes(view().panel).find((n) => n.type === "Toast")?.props?.title,
-    "Could not clear history",
-  );
+  press("Clear history");
+  assert.match(text(view().panel), /Could not clear history/);
   assert.equal(localStorage.getItem(key), saved);
 });
 

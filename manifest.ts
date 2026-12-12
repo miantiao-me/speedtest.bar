@@ -10,7 +10,7 @@ const manifest: BarManifest = {
   category: "network",
   refresh: "0",
   material: "transparent",
-  openMode: "flyout",
+  openMode: "window",
   windowStyle: "frameless",
   widget: true,
   homepage: "https://github.com/miantiao-me/speedtest.bar",
@@ -29,7 +29,7 @@ const manifest: BarManifest = {
       zh: { label: "完成提示音", help: "测速完成后播放系统提示音" },
     },
   ],
-  apis: ["app", "intl", "localStorage", "clipboard", "shell", "match-media"],
+  apis: ["app", "intl", "localStorage", "clipboard", "share", "shell", "match-media"],
   docs: `speedtest.bar
 
 Test your connection to Cloudflare. Data use grows with connection speed.

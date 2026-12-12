@@ -24,6 +24,8 @@ In dashboard settings, turn on **Completion sound** for a chime after a successf
 
 ## Read and share results
 
+The frameless window stays available while you switch apps. Drag the copy icon to a text field to insert a completed report. On supported systems, the share icon opens the system share sheet.
+
 - **Download and upload** show average speeds in Mbps. The number below each speed is the change in Mbps since your previous completed test. Switch between the two charts to inspect the latest run without starting another transfer.
 - **Latency** is the median time to first byte across successful responses from five small requests. **Jitter** is the difference between the slowest and fastest response, in milliseconds.
 - **Copy result** copies both speeds, latency, jitter and the test time as plain text. Expand **Local history** to see the five most recent results. Choose **Clear** and confirm to remove all saved results and the chart.

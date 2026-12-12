@@ -28,7 +28,7 @@ export function trace(model: Model): VNode | null {
   const c = palette();
   return h(
     "Column",
-    { tw: live ? "pt-3" : "pt-4 gap-3" },
+    { tw: live ? "pt-3" : `mt-3 p-2 gap-2 border border-[${c.line}] bg-[${c.field}]` },
     !live &&
       h(
         "Row",
@@ -58,7 +58,7 @@ export function trace(model: Model): VNode | null {
         xDomain: [0, WINDOW_SECONDS],
         xTicks: 3,
         yTicks: 3,
-        height: holdingDownload ? 88 : 112,
+        height: live ? (holdingDownload ? 88 : 112) : 102,
         axes: true,
         grid: true,
         theme: { gridColor: c.line },
