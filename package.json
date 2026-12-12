@@ -1,0 +1,24 @@
+{
+  "name": "speedtest-bar",
+  "version": "0.2.0",
+  "private": true,
+  "homepage": "https://github.com/miantiao-me/speedtest.bar",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "vp build",
+    "check": "vp check",
+    "test": "vp test"
+  },
+  "dependencies": {
+    "es-toolkit": "1.53.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "vite-plus": "1.6.0"
+  },
+  "engines": {
+    "node": "^24.22.2"
+  },
+  "packageManager": "pnpm@12.21.0"
+}
