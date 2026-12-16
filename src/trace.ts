@@ -1,8 +1,8 @@
-import { h, palette, segments, T, type VNode } from "./shared/kit.ts";
-import { formatMbps } from "./shared/format.ts";
-import { t } from "./shared/lang.ts";
 import { WINDOW_SECONDS } from "./measurement.ts";
 import type { Model } from "./model.ts";
+import { formatMbps } from "./shared/format.ts";
+import { h, palette, segments, T, type VNode } from "./shared/kit.ts";
+import { t } from "./shared/lang.ts";
 
 export function trace(model: Model): VNode | null {
   const { lang, state, running: live, stage, samples, direction } = model;
@@ -39,7 +39,8 @@ export function trace(model: Model): VNode | null {
         both &&
           segments(
             "direction",
-            names.map((name) => name.toUpperCase()),
+            t(lang, "测速方向", "Direction"),
+            names.map((item) => item.toUpperCase()),
             key === "down" ? 0 : 1,
             model.selectDirection,
           ),
@@ -54,6 +55,7 @@ export function trace(model: Model): VNode | null {
       { tw: "pr-1.5" },
       h("Chart", {
         type: "area",
+        label: `${name} Mbps`,
         xKind: "number",
         xDomain: [0, WINDOW_SECONDS],
         xTicks: 3,

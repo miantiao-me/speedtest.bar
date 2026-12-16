@@ -1,8 +1,8 @@
 import { clearHistory, readState, type SpeedState } from "./history.ts";
-import { TestRun } from "./test-run.ts";
+import type { Direction } from "./measurement.ts";
 import { formatMbps } from "./shared/format.ts";
 import { t, type Lang } from "./shared/lang.ts";
-import type { Direction } from "./measurement.ts";
+import { TestRun } from "./test-run.ts";
 
 type Toast = { title: string; type: "success" | "error" };
 type HistoryMode = "closed" | "open" | "confirm";
@@ -12,6 +12,11 @@ export class Dashboard {
   private direction: Direction = "down";
   private history: HistoryMode = "closed";
   private toast: Toast | null = null;
+
+  stop() {
+    this.test.cancel();
+    this.toast = null;
+  }
 
   private setHistory(mode: HistoryMode) {
     this.history = mode;
@@ -30,7 +35,7 @@ export class Dashboard {
       `up ${formatMbps(state.up)} Mbps`,
       `ping ${state.ping ?? "—"} ms`,
       `jitter ${state.jitter ?? "—"} ms`,
-      new Date(state.updatedAt).toISOString(),
+      Number.isFinite(state.updatedAt) ? new Date(state.updatedAt).toISOString() : "—",
     ].join("\n");
   }
 

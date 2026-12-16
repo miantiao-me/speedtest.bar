@@ -1,4 +1,4 @@
-<bar protocol-version="0" id="speedtest" title="Speedtest" version="0.3.0" description="Minimal Cloudflare speed test" icon="ri:speed-up-line" category="network" refresh="0" material="transparent" open-mode="window" window-style="frameless" widget="true" homepage="https://github.com/miantiao-me/speedtest.bar" license="Apache-2.0">
+<bar protocol-version="0" min-app-version="0.4.7" id="speedtest" title="Speedtest" version="0.3.1" description="Minimal Cloudflare speed test" icon="ri:speed-up-line" category="network" refresh="0" material="transparent" open-mode="window" window-style="frameless" widget="true" homepage="https://github.com/miantiao-me/speedtest.bar" license="Apache-2.0">
   <locale lang="zh-Hans" description="使用 Cloudflare 测试网速" />
   <permissions>
     <network origin="https://speed.cloudflare.com" />
@@ -23,10 +23,11 @@ Usage
 - Nothing runs until you press Start, so it never spends data in the background.
 - Each run uses 10 seconds of 4-stream download plus 10 seconds of upload.
 - Cancel anytime; copy the result. The last 20 runs are kept locally and can be cleared.
+- Enable Completion sound in settings for a chime after a run finishes (off by default).
 
 Method
 - Latency: median time to first byte over 5 small requests; jitter is their range.
-- Download: 10 seconds of four parallel streams; upload uses the same window.
+- Download: 10 seconds of four parallel streams.
 - Upload: 10 seconds of four parallel 1 MB streams.
 - Values are Mbps and depend on your network and nearest Cloudflare edge.]]>
     <locale lang="zh-Hans"><![CDATA[speedtest.bar · 极简测速
@@ -41,28 +42,61 @@ Method
 
 口径
 - 延迟：5 次小请求的首字节时间，取中位数；抖动为样本极差。
-- 下行：4 路并发持续 10 秒的平均吞吐；上行同样 10 秒。
-- 上行：4 路并发持续 10 秒的平均吞吐。
+- 下行：4 路并发持续 10 秒的平均吞吐。
+- 上行：4 路并发（1 MB 分块）持续 10 秒的平均吞吐。
 - 单位 Mbps；实际速度取决于当前网络与 Cloudflare 就近节点。]]></locale>
   </docs>
-  <script apis="app intl localStorage clipboard share shell match-media"><![CDATA[import { median } from "https://esm.sh/es-toolkit@1.53.1/math?bundle&target=es2022";
+  <script apis="app localStorage clipboard share match-media"><![CDATA[import { median } from "https://esm.sh/es-toolkit@1.53.1/math?bundle&target=es2022";
 // src/history.ts
 var CACHE_KEY = "speedtest:state:v2";
-var EMPTY = {
-	t: 0,
-	updatedAt: 0,
-	ping: null,
-	jitter: null,
-	down: null,
-	up: null,
-	history: []
-};
+function emptyState() {
+	return {
+		t: 0,
+		updatedAt: 0,
+		ping: null,
+		jitter: null,
+		down: null,
+		up: null,
+		history: []
+	};
+}
+function isRecord(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isFiniteNumber(value) {
+	return typeof value === "number" && Number.isFinite(value);
+}
+function isNullableNumber(value) {
+	return value === null || isFiniteNumber(value);
+}
+function isValidRun(value) {
+	if (!isRecord(value)) return false;
+	return isFiniteNumber(value.t) && isNullableNumber(value.ping) && isNullableNumber(value.jitter) && isNullableNumber(value.down) && isNullableNumber(value.up);
+}
+function isValidSample(value) {
+	if (!isRecord(value)) return false;
+	return isFiniteNumber(value.t) && (value.seconds === void 0 || isFiniteNumber(value.seconds)) && (value.down === void 0 || isFiniteNumber(value.down)) && (value.up === void 0 || isFiniteNumber(value.up));
+}
 function readState() {
 	try {
 		const raw = localStorage.getItem(CACHE_KEY);
-		return raw ? JSON.parse(raw) ?? EMPTY : EMPTY;
+		if (!raw) return emptyState();
+		const parsed = JSON.parse(raw);
+		if (!isRecord(parsed) || !isValidRun(parsed) || !isFiniteNumber(parsed.updatedAt)) return emptyState();
+		if (!Array.isArray(parsed.history) || !parsed.history.every(isValidRun)) return emptyState();
+		if (parsed.trace !== void 0 && (!Array.isArray(parsed.trace) || !parsed.trace.every(isValidSample))) return emptyState();
+		return {
+			t: parsed.t,
+			updatedAt: parsed.updatedAt,
+			ping: parsed.ping,
+			jitter: parsed.jitter,
+			down: parsed.down,
+			up: parsed.up,
+			history: parsed.history,
+			...parsed.trace ? { trace: parsed.trace } : {}
+		};
 	} catch {
-		return EMPTY;
+		return emptyState();
 	}
 }
 function saveState(state) {
@@ -74,7 +108,7 @@ function saveState(state) {
 	}
 }
 function clearHistory() {
-	return saveState(EMPTY);
+	return saveState(emptyState());
 }
 function saveRun(run, trace) {
 	return saveState({
@@ -85,12 +119,29 @@ function saveRun(run, trace) {
 	});
 }
 // src/shared/lang.ts
-var appLanguage = "en";
+function isZhLocale(locale) {
+	return /^zh(?:$|[-_](?:hans|cn|sg)(?:[-_]|$))/i.test(locale.trim());
+}
+function detectInitialLanguage() {
+	try {
+		const nav = globalThis.navigator;
+		const candidates = nav?.languages?.length ? nav.languages : nav?.language ? [nav.language] : [];
+		for (const locale of candidates) if (typeof locale === "string" && locale.trim()) return isZhLocale(locale) ? "zh" : "en";
+	} catch {}
+	return "en";
+}
+var appLanguage = detectInitialLanguage();
 async function initLanguage() {
-	if (await $metrix.caniuse?.("app.locale")) {
-		const locale = await $metrix.system("app.locale");
-		appLanguage = /^zh(?:$|-(?:hans|cn|sg)(?:-|$))/i.test(locale) ? "zh" : "en";
-	}
+	try {
+		if (await $metrix.caniuse?.("app.locale")) {
+			const locale = await $metrix.system("app.locale");
+			const next = typeof locale === "string" && isZhLocale(locale) ? "zh" : "en";
+			if (next !== appLanguage) {
+				appLanguage = next;
+				$metrix.invalidate();
+			}
+		}
+	} catch {}
 }
 function langOf(env) {
 	const language = env.inputs.lang;
@@ -99,8 +150,50 @@ function langOf(env) {
 function t(lang, zh, en) {
 	return lang === "zh" ? zh : en;
 }
+// src/shared/format.ts
+function formatMbps(value) {
+	return typeof value === "number" && Number.isFinite(value) ? value.toFixed(1) : "—";
+}
+var MONTHS = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec"
+];
+function when(ts, lang) {
+	if (typeof ts !== "number" || !Number.isFinite(ts)) return "—";
+	const date = new Date(ts);
+	if (!Number.isFinite(date.getTime())) return "—";
+	const hm = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+	if (date.toDateString() === (/* @__PURE__ */ new Date()).toDateString()) return hm;
+	return t(lang, `${date.getMonth() + 1}月${date.getDate()}日 ${hm}`, `${MONTHS[date.getMonth()]} ${date.getDate()}, ${hm}`);
+}
 var PARALLEL = 4;
 var ORIGIN = "https://speed.cloudflare.com";
+var MAX_CONSECUTIVE_FAILURES = 3;
+var BASE_BACKOFF_MS = 150;
+function sleep(ms, signal) {
+	if (signal.aborted) return Promise.reject(signal.reason);
+	return new Promise((resolve, reject) => {
+		const onAbort = () => {
+			clearTimeout(timer);
+			reject(signal.reason);
+		};
+		const timer = setTimeout(() => {
+			signal.removeEventListener("abort", onAbort);
+			resolve();
+		}, ms);
+		signal.addEventListener("abort", onAbort, { once: true });
+	});
+}
 async function withTimeout(signal, ms, task) {
 	const timeout = new AbortController();
 	const timer = setTimeout(() => timeout.abort(), ms);
@@ -162,8 +255,12 @@ async function measureRate(direction, signal, lang, sample) {
 			method: "POST",
 			body: upload
 		}) : await fetch(`${ORIGIN}/__down?bytes=8000000&t=${Date.now()}`, options);
-		if (upload || !response.ok || !response.body) {
-			if (upload && response.ok && !windowSignal.aborted) count(upload.byteLength);
+		if (!response.ok) {
+			await response.body?.cancel();
+			throw new Error(`HTTP ${response.status}`);
+		}
+		if (upload || !response.body) {
+			if (upload && !windowSignal.aborted) count(upload.byteLength);
 			await response.body?.cancel();
 			return;
 		}
@@ -177,10 +274,22 @@ async function measureRate(direction, signal, lang, sample) {
 	}
 	await withTimeout(signal, 10500, async (windowSignal) => {
 		async function worker() {
+			let failures = 0;
 			while (!windowSignal.aborted && performance.now() < deadline) try {
 				await transfer(windowSignal);
+				failures = 0;
 			} catch {
 				signal.throwIfAborted();
+				failures++;
+				if (failures >= MAX_CONSECUTIVE_FAILURES) break;
+				const remaining = deadline - performance.now();
+				if (remaining <= 0) break;
+				try {
+					await sleep(Math.min(BASE_BACKOFF_MS * 2 ** (failures - 1), remaining), windowSignal);
+				} catch {
+					signal.throwIfAborted();
+					break;
+				}
 			}
 		}
 		await Promise.all(Array.from({ length: PARALLEL }, worker));
@@ -320,36 +429,16 @@ var TestRun = class {
 		};
 	}
 };
-// src/shared/format.ts
-function formatMbps(value) {
-	return value?.toFixed(1) ?? "—";
-}
-var MONTHS = [
-	"Jan",
-	"Feb",
-	"Mar",
-	"Apr",
-	"May",
-	"Jun",
-	"Jul",
-	"Aug",
-	"Sep",
-	"Oct",
-	"Nov",
-	"Dec"
-];
-function when(ts, lang) {
-	const date = new Date(ts);
-	const hm = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-	if (date.toDateString() === (/* @__PURE__ */ new Date()).toDateString()) return hm;
-	return t(lang, `${date.getMonth() + 1}月${date.getDate()}日 ${hm}`, `${MONTHS[date.getMonth()]} ${date.getDate()}, ${hm}`);
-}
 // src/model.ts
 var Dashboard = class {
 	test = new TestRun();
 	direction = "down";
 	history = "closed";
 	toast = null;
+	stop() {
+		this.test.cancel();
+		this.toast = null;
+	}
 	setHistory(mode) {
 		this.history = mode;
 		$metrix.invalidate();
@@ -365,7 +454,7 @@ var Dashboard = class {
 			`up ${formatMbps(state.up)} Mbps`,
 			`ping ${state.ping ?? "—"} ms`,
 			`jitter ${state.jitter ?? "—"} ms`,
-			new Date(state.updatedAt).toISOString()
+			Number.isFinite(state.updatedAt) ? new Date(state.updatedAt).toISOString() : "—"
 		].join("\n");
 	}
 	async copy(state, lang) {
@@ -457,13 +546,18 @@ function T(text, props = {}) {
 	});
 }
 var darkQuery;
+var onThemeChange = () => $metrix.invalidate();
 function prefersDark() {
 	if (darkQuery === void 0) {
 		const media = globalThis.matchMedia;
 		darkQuery = media ? media("(prefers-color-scheme: dark)") : null;
-		darkQuery?.addEventListener?.("change", () => $metrix.invalidate());
+		darkQuery?.addEventListener?.("change", onThemeChange);
 	}
 	return darkQuery?.matches ?? false;
+}
+function stopThemeWatch() {
+	darkQuery?.removeEventListener?.("change", onThemeChange);
+	darkQuery = void 0;
 }
 var light = {
 	paper: "#faf9f7",
@@ -471,7 +565,9 @@ var light = {
 	muted: "#495668",
 	field: "#f4f2ef",
 	line: "#c5cbd3",
-	accent: "#a43d00"
+	accent: "#a43d00",
+	danger: "#b42318",
+	positive: "#1e6b43"
 };
 var dark = {
 	paper: "#000000",
@@ -479,43 +575,47 @@ var dark = {
 	muted: "#9aa0ad",
 	field: "#0e0e0e",
 	line: "#2e2e2e",
-	accent: "#ff923e"
+	accent: "#ff923e",
+	danger: "#ff847d",
+	positive: "#6fd6a0"
 };
 function palette() {
 	return prefersDark() ? dark : light;
 }
 function panel(width, height, children) {
 	const c = palette();
-	return h("Column", {
+	return h("Themed", {
+		theme: prefersDark() ? "vantablack" : "white",
 		preferredWidth: width,
 		preferredHeight: height,
 		resizable: false,
+		tw: `size-full min-w-0 min-h-0 border border-[${c.line}] bg-[${c.paper}] text-[${c.ink}] font-mono tabular-nums`
+	}, h("Column", {
 		safeArea: true,
-		tw: `size-full border border-[${c.line}]`
-	}, h("Themed", {
-		theme: prefersDark() ? "vantablack" : "white",
-		tw: `size-full bg-[${c.paper}] text-[${c.ink}] p-[17px] font-mono tabular-nums`
+		tw: "size-full min-w-0 min-h-0 p-[17px]"
 	}, ...children));
 }
 function actionStyle(primary, compact = false) {
 	const c = palette();
 	return `${compact ? "h-7" : "h-9"} items-center justify-center cursor-pointer border border-[${primary ? c.ink : c.line}] bg-[${primary ? c.ink : c.paper}] ${primary ? "hover:opacity-80" : "hover:bg-text/10"} active:opacity-70 focus-visible:border-[${c.accent}]`;
 }
-function segments(key, labels, value, onChange) {
+function segments(key, label, labels, value, onChange) {
 	const c = palette();
 	return h("SegmentedBase", {
 		key,
+		label,
 		value,
 		onChange
 	}, h("Part", {
 		name: "track",
 		tw: "flex-row gap-1.5 h-7 shrink-0"
-	}, labels.map((label, index) => h("Part", {
+	}, labels.map((itemLabel, index) => h("Part", {
 		name: "segment",
 		index,
-		label,
+		label: itemLabel,
+		focusRingColor: c.accent,
 		tw: actionStyle(index === value, true) + " px-2.5"
-	}, T(label, { tw: `text-[11px] font-medium text-[${index === value ? c.paper : c.muted}]` })))));
+	}, T(itemLabel, { tw: `text-[11px] font-medium text-[${index === value ? c.paper : c.muted}]` })))));
 }
 // src/trace.ts
 function trace(model) {
@@ -539,8 +639,9 @@ function trace(model) {
 	const names = [t(lang, "下行", "Download"), t(lang, "上行", "Upload")];
 	const name = names[key === "down" ? 0 : 1];
 	const c = palette();
-	return h("Column", { tw: live ? "pt-3" : `mt-3 p-2 gap-2 border border-[${c.line}] bg-[${c.field}]` }, !live && h("Row", { tw: "items-center h-7 gap-3" }, T((both ? t(lang, "速率", "RATE") : name.toUpperCase()) + " / Mbps", { tw: `flex-1 text-[12px] text-[${c.muted}]` }), both && segments("direction", names.map((name) => name.toUpperCase()), key === "down" ? 0 : 1, model.selectDirection)), holdingDownload && T(name.toUpperCase() + " / Mbps", { tw: `h-6 text-[11px] text-[${c.muted}]` }), h("Column", { tw: "pr-1.5" }, h("Chart", {
+	return h("Column", { tw: live ? "pt-3" : `mt-3 p-2 gap-2 border border-[${c.line}] bg-[${c.field}]` }, !live && h("Row", { tw: "items-center h-7 gap-3" }, T((both ? t(lang, "速率", "RATE") : name.toUpperCase()) + " / Mbps", { tw: `flex-1 text-[12px] text-[${c.muted}]` }), both && segments("direction", t(lang, "测速方向", "Direction"), names.map((item) => item.toUpperCase()), key === "down" ? 0 : 1, model.selectDirection)), holdingDownload && T(name.toUpperCase() + " / Mbps", { tw: `h-6 text-[11px] text-[${c.muted}]` }), h("Column", { tw: "pr-1.5" }, h("Chart", {
 		type: "area",
+		label: `${name} Mbps`,
 		xKind: "number",
 		xDomain: [0, 10],
 		xTicks: 3,
@@ -566,12 +667,13 @@ function trace(model) {
 }
 // src/panel.ts
 function delta(value, previous) {
-	if (value == null || previous == null) return "";
+	if (value == null || previous == null || !Number.isFinite(value) || !Number.isFinite(previous)) return "";
 	const change = Math.round((value - previous) * 10) / 10;
 	return (change > 0 ? "+" : "") + change.toFixed(1);
 }
 function bigMetric(key, label, value, change, lang) {
 	const c = palette();
+	const changeColor = change.startsWith("+") ? c.positive : change.startsWith("-") ? c.danger : c.muted;
 	return h("Column", {
 		key,
 		tw: `flex-1 min-w-0 py-3 gap-1 bg-[${c.paper}] ${key === "metric-up" ? "pl-4" : "pr-3"}`
@@ -587,7 +689,7 @@ function bigMetric(key, label, value, change, lang) {
 		fontSize: formatMbps(value).length > 7 ? 25 : 34,
 		letterSpacing: -1,
 		tw: "h-[41px] font-medium leading-tight tabular-nums truncate"
-	}), change ? T(t(lang, "较上次 ", "PREV ") + change, { tw: `text-[11px] text-[${c.muted}]` }) : null);
+	}), change ? T(t(lang, "较上次 ", "PREV ") + change, { tw: `text-[11px] text-[${changeColor}]` }) : null);
 }
 function heading(model) {
 	const { lang, state, running, stage } = model;
@@ -610,10 +712,11 @@ function heading(model) {
 	}), T(time || stageLabel(model), { tw: `flex-1 min-w-0 text-right ${time && time.length <= 5 ? "text-[18px]" : "text-[12px]"} text-[${c.accent}]` })));
 }
 function historyRow(run, lang) {
+	const c = palette();
 	return h("Row", {
 		key: String(run.t),
-		tw: `items-center gap-2 h-[29px] text-[12px] tabular-nums border-b border-[${palette().line}]`
-	}, T(when(run.t, lang), { tw: "flex-1 text-textMuted" }), T(`↓ ${formatMbps(run.down)}`, { tw: "w-[76px] text-right" }), T(`↑ ${formatMbps(run.up)}`, { tw: "w-[76px] text-right" }), T(run.ping === null ? "—" : `${run.ping} ms`, { tw: "w-[56px] text-right text-textMuted" }));
+		tw: `items-center gap-2 h-[29px] text-[12px] tabular-nums border-b border-[${c.line}]`
+	}, T(when(run.t, lang), { tw: `flex-1 text-[${c.muted}]` }), T(`↓ ${formatMbps(run.down)}`, { tw: "w-[76px] text-right" }), T(`↑ ${formatMbps(run.up)}`, { tw: "w-[76px] text-right" }), T(run.ping === null ? "—" : `${run.ping} ms`, { tw: `w-[56px] text-right text-[${c.muted}]` }));
 }
 function stageLabel({ lang, stage, elapsed }) {
 	switch (stage) {
@@ -637,9 +740,11 @@ function metrics({ lang, shown, running, state }) {
 	return h("Column", { tw: `border-b border-[${c.line}] bg-[${c.line}] gap-px` }, h("Row", { tw: "gap-px" }, metric("down", t(lang, "下行", "DOWNLOAD")), metric("up", t(lang, "上行", "UPLOAD"))), h("Row", { tw: "gap-px" }, latency(t(lang, "延迟", "LATENCY"), shown.ping), latency(t(lang, "抖动", "JITTER"), shown.jitter, true)));
 }
 function reportAction(name, label, onClick, report) {
+	const c = palette();
 	return h("ButtonBase", {
 		label,
 		tooltip: label,
+		focusRingColor: c.accent,
 		onClick,
 		...report ? { dragData: { text: report } } : {},
 		tw: actionStyle(false) + " w-9"
@@ -647,13 +752,15 @@ function reportAction(name, label, onClick, report) {
 		name,
 		width: 16,
 		height: 16,
-		textColor: palette().ink
+		textColor: c.ink
 	}));
 }
-function action(label, onClick, primary, full = false) {
+function action(label, onClick, primary, full = false, autoFocus = false) {
 	const c = palette();
 	return h("ButtonBase", {
 		label,
+		focusRingColor: c.accent,
+		...autoFocus ? { autoFocus: true } : {},
 		onClick,
 		tw: actionStyle(primary) + (full ? " w-full" : " px-3")
 	}, T(label, {
@@ -691,7 +798,7 @@ function confirmClear({ lang, confirmClear }) {
 		wrap: true,
 		textColor: c.muted,
 		tw: "font-sans text-[13px]"
-	}), h("Row", { tw: "gap-2 pt-2" }, h("Spacer"), action(t(lang, "取消", "Cancel"), cancel, false), action(t(lang, "清空历史", "Clear history"), () => confirmClear(1), true))));
+	}), h("Row", { tw: "gap-2 pt-2" }, h("Spacer"), action(t(lang, "取消", "Cancel"), cancel, false, false, true), action(t(lang, "清空历史", "Clear history"), () => confirmClear(1), true))));
 }
 function feedback({ lang, toast, dismissToast }) {
 	if (!toast) return null;
@@ -719,6 +826,7 @@ function feedback({ lang, toast, dismissToast }) {
 		name: "closeButton",
 		label: close,
 		tooltip: close,
+		focusRingColor: c.accent,
 		tw: "size-7 cursor-pointer hover:opacity-80 active:opacity-70 focus-visible:opacity-70"
 	}, h("Icon", {
 		name: "ri:close-line",
@@ -734,10 +842,12 @@ function actions(model) {
 }
 function historySection(model, recent) {
 	const { lang, state } = model;
+	const c = palette();
 	const historyOpen = recent.length > 0;
 	return [
 		h("ButtonBase", {
 			fontWeight: 400,
+			focusRingColor: c.accent,
 			tw: "flex-row items-center gap-3 mt-2 h-7 min-w-0 cursor-pointer hover:bg-text/5 active:bg-text/15 focus-visible:bg-text/10",
 			key: "history",
 			label: t(lang, "本机历史", "Local history"),
@@ -746,9 +856,10 @@ function historySection(model, recent) {
 			name: historyOpen ? "ri:arrow-up-s-line" : "ri:arrow-down-s-line",
 			width: 16,
 			height: 16,
-			textColor: palette().muted
+			textColor: c.muted
 		})),
-		recent.length ? h("Row", { tw: "items-center h-[44px]" }, T(t(lang, `最近 ${recent.length} 次 · Mbps`, `Latest ${recent.length} · Mbps`), { tw: "flex-1 text-[11px] text-textMuted" }), h("ButtonBase", {
+		recent.length ? h("Row", { tw: "items-center h-[44px]" }, T(t(lang, `最近 ${recent.length} 次 · Mbps`, `Latest ${recent.length} · Mbps`), { tw: `flex-1 text-[11px] text-[${c.muted}]` }), h("ButtonBase", {
+			focusRingColor: c.accent,
 			tw: actionStyle(false, true) + " w-7",
 			label: t(lang, "清空", "Clear"),
 			tooltip: t(lang, "清空测速历史", "Clear speed test history"),
@@ -757,10 +868,22 @@ function historySection(model, recent) {
 			name: "ri:delete-bin-line",
 			width: 15,
 			height: 15,
-			textColor: palette().ink
+			textColor: c.ink
 		}))) : null,
 		...recent.map((run) => historyRow(run, lang))
 	];
+}
+function errorBanner(message, topSpace = false) {
+	const c = palette();
+	return h("Row", { tw: `${topSpace ? "pt-3 " : ""}items-start gap-1.5` }, h("Icon", {
+		name: "ri:error-warning-line",
+		width: 14,
+		height: 14,
+		textColor: c.danger
+	}), T(message, {
+		wrap: true,
+		tw: `flex-1 min-w-0 text-[12px] text-[${c.danger}]`
+	}));
 }
 function mainPanel(model) {
 	const { lang, state, stage, running, error } = model;
@@ -770,16 +893,23 @@ function mainPanel(model) {
 	const firstRun = !running && !state.updatedAt;
 	const notice = firstRun ? "" : stage === "cancelled" ? t(lang, "测速已取消，保留上次结果", "Test cancelled. Last result kept.") : error;
 	const c = palette();
-	return panel(400, firstRun ? 233 : 307 + (running ? 20 : 44) + (running ? 124 : chart ? 168 : 0) + (notice ? 26 : 0) + (state.history.length > 1 && !running ? 17 : 0) + (hasHistory ? 30 : 0) + (recent.length ? 50 + recent.length * 29 : 0), [
+	return panel(400, firstRun ? error ? 250 : 233 : 307 + (running ? 20 : 44) + (running ? 124 : chart ? 168 : 0) + (notice ? 34 : 0) + (state.history.length > 1 && !running ? 17 : 0) + (hasHistory ? 30 : 0) + (recent.length ? 50 + recent.length * 29 : 0), [
 		heading(model),
-		notice ? T(notice, { tw: `pt-3 text-[12px] text-[${c.muted}]` }) : null,
+		notice ? error && stage !== "cancelled" ? errorBanner(notice, true) : T(notice, {
+			wrap: true,
+			tw: `pt-3 text-[12px] text-[${c.muted}]`
+		}) : null,
 		running ? h("Column", { tw: "pt-4" }, h("Progress", {
+			label: stageLabel(model),
 			height: 4,
 			textColor: c.accent,
 			background: c.line,
 			value: stage === "ping" || stage === "prepareUpload" ? -1 : model.elapsed / 10
 		})) : null,
-		firstRun ? h("Column", { tw: "flex-1 pt-4 gap-2" }, T(t(lang, "测量下行、上行和延迟", "Measure download, upload and latency"), { tw: "font-sans text-[16px] font-semibold" }), T(error || t(lang, "测速结果仅保存在本机。", "Results stay on this device."), { tw: `text-[12px] text-[${c.muted}]` })) : metrics(model),
+		firstRun ? h("Column", { tw: "flex-1 pt-4 gap-2" }, T(t(lang, "测量下行、上行和延迟", "Measure download, upload and latency"), { tw: "font-sans text-[16px] font-semibold" }), error ? errorBanner(error) : T(t(lang, "测速结果仅保存在本机。", "Results stay on this device."), {
+			wrap: true,
+			tw: `text-[12px] text-[${c.muted}]`
+		})) : metrics(model),
 		chart ?? (running ? h("Column", {
 			height: 124,
 			center: true
@@ -796,17 +926,18 @@ function mainPanel(model) {
 }
 // src/tray.ts
 function speedIcon(running, value) {
-	let color = "#9ca3af";
+	let color = "currentColor";
 	if (running) color = "#f48120";
-	else if (value != null) color = value >= 100 ? "#22c55e" : value >= 20 ? "#f59e0b" : "#ef4444";
+	else if (typeof value === "number" && Number.isFinite(value)) color = value >= 100 ? "#22c55e" : value >= 20 ? "#f59e0b" : "#ef4444";
 	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"><path fill="${color}" d="M20 13c0 2.21-.895 4.21-2.343 5.657l1.414 1.414A9.97 9.97 0 0 0 22 13c0-5.523-4.477-10-10-10S2 7.477 2 13a9.97 9.97 0 0 0 2.929 7.071l1.414-1.414A8 8 0 1 1 20 13m-4.707-4.707l-4.5 4.5l1.414 1.414l4.5-4.5z"/></svg>`;
 	return "data:image/svg+xml," + encodeURIComponent(svg);
 }
 function tray(model) {
 	const { state, lang, shown, running, stage, error } = model;
+	const colored = running || typeof shown.down === "number" && Number.isFinite(shown.down);
 	return {
 		icon: speedIcon(running, shown.down),
-		iconTemplate: !running,
+		iconTemplate: !colored,
 		error,
 		title: running ? t(lang, stage === "ping" ? "延迟" : stage === "down" ? "下行" : "上行", stage === "ping" ? "Ping" : stage === "down" ? "Down" : "Up") : shown.down == null ? "" : formatMbps(shown.down),
 		...shown.down != null || shown.ping != null ? { tooltip: [
@@ -824,6 +955,7 @@ function tray(model) {
 	};
 }
 // src/widget.ts
+var MARK_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M20 13c0 2.21-.895 4.21-2.343 5.657l1.414 1.414A9.97 9.97 0 0 0 22 13c0-5.523-4.477-10-10-10S2 7.477 2 13a9.97 9.97 0 0 0 2.929 7.071l1.414-1.414A8 8 0 1 1 20 13m-4.707-4.707l-4.5 4.5l1.414 1.414l4.5-4.5z\"/></svg>";
 function widgets(lang, state) {
 	const build = (family) => widget(lang, state, family);
 	const windows = $metrix.platform === "windows";
@@ -852,14 +984,15 @@ function wNote(header, message, detail) {
 	}), h("Spacer"));
 }
 function widgetSpeed(label, value, size) {
+	const formatted = formatMbps(value);
 	return h("Column", { gap: 1 }, wText(label, {
 		fontSize: 11,
 		color: "secondary"
 	}), h("Row", {
 		gap: 3,
 		alignItems: "end"
-	}, wText(formatMbps(value), {
-		fontSize: formatMbps(value).length > 6 ? size - 5 : size,
+	}, wText(formatted, {
+		fontSize: formatted.length >= 7 ? Math.max(16, size - 7) : formatted.length > 6 ? size - 5 : size,
 		fontWeight: 600
 	}), wText("Mbps", {
 		fontSize: 10,
@@ -870,8 +1003,9 @@ function widget(lang, state, family) {
 	const header = h("Row", {
 		alignItems: "center",
 		gap: 6
-	}, wText("▰", {
-		fontSize: 12,
+	}, h("Icon", {
+		svg: MARK_SVG,
+		size: 14,
 		color: palette().accent
 	}), wText("SPEEDTEST", {
 		fontSize: 14,
@@ -894,11 +1028,12 @@ function widget(lang, state, family) {
 		color: palette().accent
 	}));
 	if (family === "large" && state.history.length < 2) return h("Column", { gap: 12 }, header, h("Spacer"), widgetSpeed(t(lang, "下行", "Download"), state.down, 42), h("Divider"), widgetSpeed(t(lang, "上行", "Upload"), state.up, 42), h("Spacer"), h("Row", { alignItems: "center" }, wText(ping, { fontSize: 14 }), h("Spacer"), wText(jitter, { fontSize: 14 })));
+	const downText = formatMbps(state.down);
 	const download = h("Row", {
 		gap: 6,
 		alignItems: "end"
-	}, wText("↓ " + formatMbps(state.down), {
-		fontSize: 34,
+	}, wText("↓ " + downText, {
+		fontSize: downText.length >= 7 ? 24 : downText.length >= 6 ? 28 : 34,
 		fontWeight: 600
 	}), wText("Mbps", {
 		fontSize: 12,
@@ -925,6 +1060,7 @@ function widget(lang, state, family) {
 	const recent = state.history.slice(-5).reverse();
 	return h("Column", { gap: 10 }, header, download, stats, downs.length > 1 ? h("Chart", {
 		type: "area",
+		label: t(lang, "下行速率趋势", "Download speed trend"),
 		height: 88 + (5 - recent.length) * 24,
 		strokeWidth: 1.5,
 		series: [{
@@ -944,7 +1080,12 @@ function createDashboard() {
 	const dashboard = new Dashboard();
 	return {
 		async event(name, payload) {
-			if (name === "lifecycle" && payload?.type === "start") await initLanguage();
+			if (name !== "lifecycle") return;
+			if (payload?.type === "start") await initLanguage();
+			if (payload?.type === "stop") {
+				dashboard.stop();
+				stopThemeWatch();
+			}
 		},
 		scheduled(env) {
 			dashboard.test.scheduled(env.inputs.sound === true);

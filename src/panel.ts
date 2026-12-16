@@ -1,13 +1,15 @@
-import { actionStyle, h, palette, panel, T, type VNode } from "./shared/kit.ts";
-import { formatMbps, when } from "./shared/format.ts";
-import { t, type Lang } from "./shared/lang.ts";
 import type { Run } from "./history.ts";
-import type { Model } from "./model.ts";
 import { WINDOW_SECONDS, type Direction } from "./measurement.ts";
+import type { Model } from "./model.ts";
+import { formatMbps, when } from "./shared/format.ts";
+import { actionStyle, h, palette, panel, T, type VNode } from "./shared/kit.ts";
+import { t, type Lang } from "./shared/lang.ts";
 import { trace } from "./trace.ts";
 
 function delta(value: number | null, previous: number | null | undefined): string {
-  if (value == null || previous == null) return "";
+  if (value == null || previous == null || !Number.isFinite(value) || !Number.isFinite(previous)) {
+    return "";
+  }
   const change = Math.round((value - previous) * 10) / 10;
   return (change > 0 ? "+" : "") + change.toFixed(1);
 }
@@ -20,6 +22,11 @@ function bigMetric(
   lang: Lang,
 ): VNode {
   const c = palette();
+  const changeColor = change.startsWith("+")
+    ? c.positive
+    : change.startsWith("-")
+      ? c.danger
+      : c.muted;
   return h(
     "Column",
     {
@@ -43,7 +50,7 @@ function bigMetric(
       tw: "h-[41px] font-medium leading-tight tabular-nums truncate",
     }),
     change
-      ? T(t(lang, "较上次 ", "PREV ") + change, { tw: `text-[11px] text-[${c.muted}]` })
+      ? T(t(lang, "较上次 ", "PREV ") + change, { tw: `text-[11px] text-[${changeColor}]` })
       : null,
   );
 }
@@ -85,16 +92,17 @@ function heading(model: Model): VNode {
 }
 
 function historyRow(run: Run, lang: Lang): VNode {
+  const c = palette();
   return h(
     "Row",
     {
       key: String(run.t),
-      tw: `items-center gap-2 h-[29px] text-[12px] tabular-nums border-b border-[${palette().line}]`,
+      tw: `items-center gap-2 h-[29px] text-[12px] tabular-nums border-b border-[${c.line}]`,
     },
-    T(when(run.t, lang), { tw: "flex-1 text-textMuted" }),
+    T(when(run.t, lang), { tw: `flex-1 text-[${c.muted}]` }),
     T(`↓ ${formatMbps(run.down)}`, { tw: "w-[76px] text-right" }),
     T(`↑ ${formatMbps(run.up)}`, { tw: "w-[76px] text-right" }),
-    T(run.ping === null ? "—" : `${run.ping} ms`, { tw: "w-[56px] text-right text-textMuted" }),
+    T(run.ping === null ? "—" : `${run.ping} ms`, { tw: `w-[56px] text-right text-[${c.muted}]` }),
   );
 }
 
@@ -157,24 +165,38 @@ function metrics({ lang, shown, running, state }: Model) {
 }
 
 function reportAction(name: string, label: string, onClick: () => void, report?: string) {
+  const c = palette();
   return h(
     "ButtonBase",
     {
       label,
       tooltip: label,
+      focusRingColor: c.accent,
       onClick,
       ...(report ? { dragData: { text: report } } : {}),
       tw: actionStyle(false) + " w-9",
     },
-    h("Icon", { name, width: 16, height: 16, textColor: palette().ink }),
+    h("Icon", { name, width: 16, height: 16, textColor: c.ink }),
   );
 }
 
-function action(label: string, onClick: () => void, primary: boolean, full = false) {
+function action(
+  label: string,
+  onClick: () => void,
+  primary: boolean,
+  full = false,
+  autoFocus = false,
+) {
   const c = palette();
   return h(
     "ButtonBase",
-    { label, onClick, tw: actionStyle(primary) + (full ? " w-full" : " px-3") },
+    {
+      label,
+      focusRingColor: c.accent,
+      ...(autoFocus ? { autoFocus: true } : {}),
+      onClick,
+      tw: actionStyle(primary) + (full ? " w-full" : " px-3"),
+    },
     T(label, { textColor: primary ? c.paper : c.ink, tw: "font-mono font-medium text-[12px]" }),
   );
 }
@@ -216,7 +238,7 @@ function confirmClear({ lang, confirmClear }: Model) {
         "Row",
         { tw: "gap-2 pt-2" },
         h("Spacer"),
-        action(t(lang, "取消", "Cancel"), cancel, false),
+        action(t(lang, "取消", "Cancel"), cancel, false, false, true),
         action(t(lang, "清空历史", "Clear history"), () => confirmClear(1), true),
       ),
     ),
@@ -250,6 +272,7 @@ function feedback({ lang, toast, dismissToast }: Model) {
           name: "closeButton",
           label: close,
           tooltip: close,
+          focusRingColor: c.accent,
           tw: "size-7 cursor-pointer hover:opacity-80 active:opacity-70 focus-visible:opacity-70",
         },
         h("Icon", { name: "ri:close-line", width: 15, height: 15, textColor: c.paper }),
@@ -289,12 +312,14 @@ function actions(model: Model) {
 
 function historySection(model: Model, recent: Run[]) {
   const { lang, state } = model;
+  const c = palette();
   const historyOpen = recent.length > 0;
   return [
     h(
       "ButtonBase",
       {
         fontWeight: 400,
+        focusRingColor: c.accent,
         tw: "flex-row items-center gap-3 mt-2 h-7 min-w-0 cursor-pointer hover:bg-text/5 active:bg-text/15 focus-visible:bg-text/10",
         key: "history",
         label: t(lang, "本机历史", "Local history"),
@@ -308,7 +333,7 @@ function historySection(model: Model, recent: Run[]) {
         name: historyOpen ? "ri:arrow-up-s-line" : "ri:arrow-down-s-line",
         width: 16,
         height: 16,
-        textColor: palette().muted,
+        textColor: c.muted,
       }),
     ),
     recent.length
@@ -316,11 +341,12 @@ function historySection(model: Model, recent: Run[]) {
           "Row",
           { tw: "items-center h-[44px]" },
           T(t(lang, `最近 ${recent.length} 次 · Mbps`, `Latest ${recent.length} · Mbps`), {
-            tw: "flex-1 text-[11px] text-textMuted",
+            tw: `flex-1 text-[11px] text-[${c.muted}]`,
           }),
           h(
             "ButtonBase",
             {
+              focusRingColor: c.accent,
               tw: actionStyle(false, true) + " w-7",
               label: t(lang, "清空", "Clear"),
               tooltip: t(lang, "清空测速历史", "Clear speed test history"),
@@ -330,13 +356,31 @@ function historySection(model: Model, recent: Run[]) {
               name: "ri:delete-bin-line",
               width: 15,
               height: 15,
-              textColor: palette().ink,
+              textColor: c.ink,
             }),
           ),
         )
       : null,
     ...recent.map((run) => historyRow(run, lang)),
   ];
+}
+
+function errorBanner(message: string, topSpace = false): VNode {
+  const c = palette();
+  return h(
+    "Row",
+    { tw: `${topSpace ? "pt-3 " : ""}items-start gap-1.5` },
+    h("Icon", {
+      name: "ri:error-warning-line",
+      width: 14,
+      height: 14,
+      textColor: c.danger,
+    }),
+    T(message, {
+      wrap: true,
+      tw: `flex-1 min-w-0 text-[12px] text-[${c.danger}]`,
+    }),
+  );
 }
 
 export function mainPanel(model: Model): VNode {
@@ -354,22 +398,29 @@ export function mainPanel(model: Model): VNode {
   return panel(
     400,
     firstRun
-      ? 233
+      ? error
+        ? 250
+        : 233
       : 307 +
           (running ? 20 : 44) +
           (running ? 124 : chart ? 168 : 0) +
-          (notice ? 26 : 0) +
+          (notice ? 34 : 0) +
           (state.history.length > 1 && !running ? 17 : 0) +
           (hasHistory ? 30 : 0) +
           (recent.length ? 50 + recent.length * 29 : 0),
     [
       heading(model),
-      notice ? T(notice, { tw: `pt-3 text-[12px] text-[${c.muted}]` }) : null,
+      notice
+        ? error && stage !== "cancelled"
+          ? errorBanner(notice, true)
+          : T(notice, { wrap: true, tw: `pt-3 text-[12px] text-[${c.muted}]` })
+        : null,
       running
         ? h(
             "Column",
             { tw: "pt-4" },
             h("Progress", {
+              label: stageLabel(model),
               height: 4,
               textColor: c.accent,
               background: c.line,
@@ -385,9 +436,12 @@ export function mainPanel(model: Model): VNode {
             T(t(lang, "测量下行、上行和延迟", "Measure download, upload and latency"), {
               tw: "font-sans text-[16px] font-semibold",
             }),
-            T(error || t(lang, "测速结果仅保存在本机。", "Results stay on this device."), {
-              tw: `text-[12px] text-[${c.muted}]`,
-            }),
+            error
+              ? errorBanner(error)
+              : T(t(lang, "测速结果仅保存在本机。", "Results stay on this device."), {
+                  wrap: true,
+                  tw: `text-[12px] text-[${c.muted}]`,
+                }),
           )
         : metrics(model),
       chart ??

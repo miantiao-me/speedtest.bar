@@ -1,9 +1,13 @@
-import { h, palette, type VNode } from "./shared/kit.ts";
-import { formatMbps, when } from "./shared/format.ts";
-import { t, type Lang } from "./shared/lang.ts";
 import type { SpeedState } from "./history.ts";
+import { formatMbps, when } from "./shared/format.ts";
+import { h, palette, type VNode } from "./shared/kit.ts";
+import { t, type Lang } from "./shared/lang.ts";
 
 type Family = "small" | "medium" | "large";
+
+// Remix Icon speed-up-line (Apache-2.0).
+const MARK_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M20 13c0 2.21-.895 4.21-2.343 5.657l1.414 1.414A9.97 9.97 0 0 0 22 13c0-5.523-4.477-10-10-10S2 7.477 2 13a9.97 9.97 0 0 0 2.929 7.071l1.414-1.414A8 8 0 1 1 20 13m-4.707-4.707l-4.5 4.5l1.414 1.414l4.5-4.5z"/></svg>';
 
 export function widgets(lang: Lang, state: SpeedState) {
   const build = (family: Family) => widget(lang, state, family);
@@ -32,6 +36,7 @@ function wNote(header: VNode, message: string, detail: string): VNode {
 }
 
 function widgetSpeed(label: string, value: number | null, size: number): VNode {
+  const formatted = formatMbps(value);
   return h(
     "Column",
     { gap: 1 },
@@ -39,8 +44,9 @@ function widgetSpeed(label: string, value: number | null, size: number): VNode {
     h(
       "Row",
       { gap: 3, alignItems: "end" },
-      wText(formatMbps(value), {
-        fontSize: formatMbps(value).length > 6 ? size - 5 : size,
+      wText(formatted, {
+        fontSize:
+          formatted.length >= 7 ? Math.max(16, size - 7) : formatted.length > 6 ? size - 5 : size,
         fontWeight: 600,
       }),
       wText("Mbps", { fontSize: 10, color: "secondary" }),
@@ -52,7 +58,7 @@ function widget(lang: Lang, state: SpeedState, family: Family): VNode {
   const header = h(
     "Row",
     { alignItems: "center", gap: 6 },
-    wText("▰", { fontSize: 12, color: palette().accent }),
+    h("Icon", { svg: MARK_SVG, size: 14, color: palette().accent }),
     wText("SPEEDTEST", { fontSize: 14, fontWeight: 700 }),
     h("Spacer"),
     state.updatedAt && family !== "small"
@@ -101,10 +107,14 @@ function widget(lang: Lang, state: SpeedState, family: Family): VNode {
       ),
     );
 
+  const downText = formatMbps(state.down);
   const download = h(
     "Row",
     { gap: 6, alignItems: "end" },
-    wText("↓ " + formatMbps(state.down), { fontSize: 34, fontWeight: 600 }),
+    wText("↓ " + downText, {
+      fontSize: downText.length >= 7 ? 24 : downText.length >= 6 ? 28 : 34,
+      fontWeight: 600,
+    }),
     wText("Mbps", { fontSize: 12, color: "secondary" }),
   );
   const stats = h(
@@ -146,6 +156,7 @@ function widget(lang: Lang, state: SpeedState, family: Family): VNode {
     downs.length > 1
       ? h("Chart", {
           type: "area",
+          label: t(lang, "下行速率趋势", "Download speed trend"),
           height: 88 + (5 - recent.length) * 24,
           strokeWidth: 1.5,
           series: [{ color: palette().accent, points: downs }],

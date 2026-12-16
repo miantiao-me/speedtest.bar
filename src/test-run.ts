@@ -1,5 +1,5 @@
-import { measureLatency, measureRate, WINDOW_SECONDS } from "./measurement.ts";
 import { saveRun, type LiveSample, type Run } from "./history.ts";
+import { measureLatency, measureRate, WINDOW_SECONDS } from "./measurement.ts";
 import { t, type Lang } from "./shared/lang.ts";
 
 type Latency = Awaited<ReturnType<typeof measureLatency>>;

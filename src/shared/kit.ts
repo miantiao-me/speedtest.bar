@@ -28,17 +28,24 @@ export function T(text: string, props: Record<string, unknown> = {}): VNode {
 interface DarkQuery {
   matches: boolean;
   addEventListener?: (type: "change", listener: () => void) => void;
+  removeEventListener?: (type: "change", listener: () => void) => void;
 }
 
 let darkQuery: DarkQuery | null | undefined;
+const onThemeChange = () => $metrix.invalidate();
 
 export function prefersDark(): boolean {
   if (darkQuery === undefined) {
     const media = (globalThis as { matchMedia?: (query: string) => DarkQuery }).matchMedia;
     darkQuery = media ? media("(prefers-color-scheme: dark)") : null;
-    darkQuery?.addEventListener?.("change", () => $metrix.invalidate());
+    darkQuery?.addEventListener?.("change", onThemeChange);
   }
   return darkQuery?.matches ?? false;
+}
+
+export function stopThemeWatch(): void {
+  darkQuery?.removeEventListener?.("change", onThemeChange);
+  darkQuery = undefined;
 }
 
 const light = {
@@ -48,6 +55,8 @@ const light = {
   field: "#f4f2ef",
   line: "#c5cbd3",
   accent: "#a43d00",
+  danger: "#b42318",
+  positive: "#1e6b43",
 };
 const dark = {
   paper: "#000000",
@@ -56,6 +65,8 @@ const dark = {
   field: "#0e0e0e",
   line: "#2e2e2e",
   accent: "#ff923e",
+  danger: "#ff847d",
+  positive: "#6fd6a0",
 };
 
 export function palette() {
@@ -65,19 +76,19 @@ export function palette() {
 export function panel(width: number, height: number, children: Child[]): VNode {
   const c = palette();
   return h(
-    "Column",
+    "Themed",
     {
+      theme: prefersDark() ? "vantablack" : "white",
       preferredWidth: width,
       preferredHeight: height,
       resizable: false,
-      safeArea: true,
-      tw: `size-full border border-[${c.line}]`,
+      tw: `size-full min-w-0 min-h-0 border border-[${c.line}] bg-[${c.paper}] text-[${c.ink}] font-mono tabular-nums`,
     },
     h(
-      "Themed",
+      "Column",
       {
-        theme: prefersDark() ? "vantablack" : "white",
-        tw: `size-full bg-[${c.paper}] text-[${c.ink}] p-[17px] font-mono tabular-nums`,
+        safeArea: true,
+        tw: "size-full min-w-0 min-h-0 p-[17px]",
       },
       ...children,
     ),
@@ -91,6 +102,7 @@ export function actionStyle(primary: boolean, compact = false): string {
 
 export function segments(
   key: string,
+  label: string,
   labels: string[],
   value: number,
   onChange: (i: number) => void,
@@ -98,20 +110,23 @@ export function segments(
   const c = palette();
   return h(
     "SegmentedBase",
-    { key, value, onChange },
+    { key, label, value, onChange },
     h(
       "Part",
       { name: "track", tw: "flex-row gap-1.5 h-7 shrink-0" },
-      labels.map((label, index) =>
+      labels.map((itemLabel, index) =>
         h(
           "Part",
           {
             name: "segment",
             index,
-            label,
+            label: itemLabel,
+            focusRingColor: c.accent,
             tw: actionStyle(index === value, true) + " px-2.5",
           },
-          T(label, { tw: `text-[11px] font-medium text-[${index === value ? c.paper : c.muted}]` }),
+          T(itemLabel, {
+            tw: `text-[11px] font-medium text-[${index === value ? c.paper : c.muted}]`,
+          }),
         ),
       ),
     ),

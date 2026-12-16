@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { beforeEach, afterEach, test, vi } from "vite-plus/test";
-
 import { createDashboard } from "../src/index.ts";
 import {
   click,
@@ -131,8 +130,10 @@ for (const failure of ["download", "upload"] as const) {
         : new Response(new Uint8Array(1024));
     };
     renderZh().tray.menu[0].onClick();
+    await vi.advanceTimersByTimeAsync(2_000);
     await settled();
     speed.scheduled({ inputs: { lang: "zh" } });
+    await vi.advanceTimersByTimeAsync(2_000);
     await settled();
     assert.deepEqual(JSON.parse(localStorage.getItem(key)!), previous);
     assert.ok(renderZh().tray?.error);
@@ -150,7 +151,7 @@ test("switches between recorded traces without starting a transfer", () => {
     ],
   };
   localStorage.setItem(key, JSON.stringify(state));
-  const fetch = vi.fn();
+  const fetch = vi.fn<typeof globalThis.fetch>();
   globalThis.fetch = fetch;
   const panel = () => speed.render({ inputs: { lang: "en" } }).panel;
   const series = () =>
@@ -270,7 +271,7 @@ test("reports copy success and failure and returns to the initial view after con
   localStorage.setItem(key, JSON.stringify(previous));
   const render = () => speed.render({ inputs: { lang: "en" } });
   for (const ok of [true, false]) {
-    const writeText = vi.fn(async () => {
+    const writeText = vi.fn<() => Promise<void>>(async () => {
       if (!ok) throw Error("denied");
     });
     vi.stubGlobal("navigator", { clipboard: { writeText } });
@@ -298,7 +299,7 @@ test("reports copy success and failure and returns to the initial view after con
 });
 
 test("offers a draggable report and native sharing only for completed results", async () => {
-  const share = vi.fn(async (_data: { text: string }) => {});
+  const share = vi.fn<(data: { text: string }) => Promise<void>>(async () => {});
   vi.stubGlobal("navigator", { share });
   try {
     assert.ok(!nodes(renderZh().panel).some((n) => n.props?.text === "分享"));

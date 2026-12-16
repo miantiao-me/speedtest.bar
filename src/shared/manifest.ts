@@ -14,6 +14,7 @@ export interface BarManifest {
   id: string;
   title: string;
   version?: string;
+  minAppVersion?: string;
   description?: string;
   locales?: Record<string, { title?: string; description?: string }>;
   icon?: string;
@@ -53,6 +54,7 @@ function cdata(value: string): string {
 export function renderBar(manifest: BarManifest, script: string): string {
   const attributes: [string, string | undefined][] = [
     ["protocol-version", "0"],
+    ["min-app-version", manifest.minAppVersion],
     ["id", manifest.id],
     ["title", manifest.title],
     ["version", manifest.version],

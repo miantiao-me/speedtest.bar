@@ -5,6 +5,23 @@ export type Direction = "down" | "up";
 export const WINDOW_SECONDS = 10;
 const PARALLEL = 4;
 const ORIGIN = "https://speed.cloudflare.com";
+const MAX_CONSECUTIVE_FAILURES = 3;
+const BASE_BACKOFF_MS = 150;
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 async function withTimeout(
   signal: AbortSignal,
@@ -78,8 +95,12 @@ export async function measureRate(
       ? await fetch(ORIGIN + "/__up", { ...options, method: "POST", body: upload })
       : await fetch(`${ORIGIN}/__down?bytes=8000000&t=${Date.now()}`, options);
 
-    if (upload || !response.ok || !response.body) {
-      if (upload && response.ok && !windowSignal.aborted) count(upload.byteLength);
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`HTTP ${response.status}`);
+    }
+    if (upload || !response.body) {
+      if (upload && !windowSignal.aborted) count(upload.byteLength);
       await response.body?.cancel();
       return;
     }
@@ -96,12 +117,24 @@ export async function measureRate(
   // All streams share the same window, including the grace period for pending I/O.
   await withTimeout(signal, WINDOW_SECONDS * 1000 + 500, async (windowSignal) => {
     async function worker() {
+      let failures = 0;
       while (!windowSignal.aborted && performance.now() < deadline) {
         try {
           await transfer(windowSignal);
+          failures = 0;
         } catch {
-          // A failed stream may retry, but a cancelled run must stop immediately.
+          // A failed stream backs off and trips the circuit after repeated errors to avoid hammering offline/503 endpoints.
           signal.throwIfAborted();
+          failures++;
+          if (failures >= MAX_CONSECUTIVE_FAILURES) break;
+          const remaining = deadline - performance.now();
+          if (remaining <= 0) break;
+          try {
+            await sleep(Math.min(BASE_BACKOFF_MS * 2 ** (failures - 1), remaining), windowSignal);
+          } catch {
+            signal.throwIfAborted();
+            break;
+          }
         }
       }
     }

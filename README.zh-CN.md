@@ -12,7 +12,7 @@
 
 ## 第一次测速
 
-将下载的 `speedtest.bar` 文件导入 Metrix.Bar，无需账号或 API 密钥。
+将下载的 `speedtest.bar` 文件导入 Metrix.Bar（0.4.7+），无需账号或 API 密钥。
 
 **使用流量计费网络时，请先确认剩余流量。** 以 100 Mbps 连续下载 10 秒，仅下行就会消耗约 125 MB，上行还会额外消耗流量。网速越快，用量越大。
 
@@ -40,4 +40,4 @@
 
 ## 许可证
 
-[Apache-2.0](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.txt)
+[Apache-2.0](LICENSE)
