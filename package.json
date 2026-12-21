@@ -1,6 +1,6 @@
 {
   "name": "speedtest-bar",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "Minimal Cloudflare speed test dashboard for Metrix.Bar",
   "homepage": "https://github.com/miantiao-me/speedtest.bar",

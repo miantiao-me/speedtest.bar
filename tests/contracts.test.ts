@@ -441,8 +441,8 @@ test("pre-warms language from navigator, invalidates on locale change, and rende
   assert.equal(invalidations, 1);
 
   const xml = renderBar(manifest, "export default {};");
-  assert.match(xml, /min-app-version="0\.4\.7"/);
-  assert.match(xml, /version="0\.3\.1"/);
+  assert.match(xml, /min-app-version="0\.6\.0"/);
+  assert.match(xml, /version="0\.3\.2"/);
   assert.ok(!/apis="[^"]*\b(?:shell|intl)\b/.test(xml));
   assert.match(xml, /Completion sound/);
   assert.ok(!xml.includes("upload uses the same window"));

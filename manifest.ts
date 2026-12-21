@@ -3,8 +3,8 @@ import { languageInput, type BarManifest } from "./src/shared/manifest.ts";
 const manifest: BarManifest = {
   id: "speedtest",
   title: "Speedtest",
-  version: "0.3.1",
-  minAppVersion: "0.4.7",
+  version: "0.3.2",
+  minAppVersion: "0.6.0",
   description: "Minimal Cloudflare speed test",
   locales: { "zh-Hans": { description: "使用 Cloudflare 测试网速" } },
   icon: "ri:speed-up-line",

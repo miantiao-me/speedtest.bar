@@ -12,7 +12,7 @@ Test your connection to Cloudflare from the menu bar. Watch download and upload 
 
 ## Run your first test
 
-Import the downloaded `speedtest.bar` file into Metrix.Bar (0.4.7+). No account or API key is required.
+Import the downloaded `speedtest.bar` file into Metrix.Bar (0.6.0+). No account or API key is required.
 
 **Check your data allowance first.** At 100 Mbps, the download alone uses about 125 MB in 10 seconds. Uploads use additional data. Faster connections use more.
 
