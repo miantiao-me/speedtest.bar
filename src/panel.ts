@@ -70,11 +70,11 @@ function heading(model: Model): VNode {
         "Row",
         { tw: "items-center gap-1.5" },
         h("Box", { width: 6, height: 6, background: c.accent }),
-        T("CLOUDFLARE", { letterSpacing: 1.4, tw: `text-[10px] text-[${c.muted}]` }),
+        T("CLOUDFLARE", { letterSpacing: 1.4, tw: `text-[11px] text-[${c.muted}]` }),
       ),
       T(time ? t(lang, "上次完成", "LAST RUN") : running ? phase : "", {
         letterSpacing: 0.9,
-        tw: `text-[10px] text-[${c.muted}]`,
+        tw: `text-[11px] text-[${c.muted}]`,
       }),
     ),
     h(
@@ -389,25 +389,44 @@ export function mainPanel(model: Model): VNode {
   const chart = trace(model);
   const hasHistory = state.history.length > 0 && !running;
   const firstRun = !running && !state.updatedAt;
-  const notice = firstRun
-    ? ""
-    : stage === "cancelled"
+  const c = palette();
+  if (firstRun) {
+    return panel(400, error ? 250 : 233, [
+      h(
+        "Column",
+        { maxWidth: 364, tw: "w-full self-center flex-1 justify-center" },
+        heading(model),
+        h(
+          "Column",
+          { tw: "pt-4 gap-2" },
+          T(t(lang, "测量下行、上行和延迟", "Measure download, upload and latency"), {
+            tw: "font-sans text-[16px] font-semibold",
+          }),
+          error
+            ? errorBanner(error)
+            : T(t(lang, "测速结果仅保存在本机。", "Results stay on this device."), {
+                wrap: true,
+                tw: `text-[12px] text-[${c.muted}]`,
+              }),
+        ),
+        ...actions(model),
+      ),
+      feedback(model),
+    ]);
+  }
+  const notice =
+    stage === "cancelled"
       ? t(lang, "测速已取消，保留上次结果", "Test cancelled. Last result kept.")
       : error;
-  const c = palette();
   return panel(
     400,
-    firstRun
-      ? error
-        ? 250
-        : 233
-      : 307 +
-          (running ? 20 : 44) +
-          (running ? 124 : chart ? 168 : 0) +
-          (notice ? 34 : 0) +
-          (state.history.length > 1 && !running ? 17 : 0) +
-          (hasHistory ? 30 : 0) +
-          (recent.length ? 50 + recent.length * 29 : 0),
+    307 +
+      (running ? 20 : 44) +
+      (running ? 124 : chart ? 168 : 0) +
+      (notice ? 34 : 0) +
+      (state.history.length > 1 && !running ? 17 : 0) +
+      (hasHistory ? 30 : 0) +
+      (recent.length ? 50 + recent.length * 29 : 0),
     [
       heading(model),
       notice
@@ -429,21 +448,7 @@ export function mainPanel(model: Model): VNode {
             }),
           )
         : null,
-      firstRun
-        ? h(
-            "Column",
-            { tw: "flex-1 pt-4 gap-2" },
-            T(t(lang, "测量下行、上行和延迟", "Measure download, upload and latency"), {
-              tw: "font-sans text-[16px] font-semibold",
-            }),
-            error
-              ? errorBanner(error)
-              : T(t(lang, "测速结果仅保存在本机。", "Results stay on this device."), {
-                  wrap: true,
-                  tw: `text-[12px] text-[${c.muted}]`,
-                }),
-          )
-        : metrics(model),
+      metrics(model),
       chart ??
         (running
           ? h(

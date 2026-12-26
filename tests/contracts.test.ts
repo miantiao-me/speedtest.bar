@@ -46,6 +46,8 @@ function assertUiContracts(tree: VNode, context: string) {
     assert.ok(!NATIVE_CONTROLS.has(node.type), `${context}: native control ${node.type}`);
     const props = node.props ?? {};
     const tw = typeof props.tw === "string" ? props.tw : "";
+    const size = tw.match(/text-\[([\d.]+)px\]/)?.[1];
+    if (size) assert.ok(Number(size) >= 11, `${context}: undersized text ${String(props.text)}`);
     assert.ok(
       !/\btext-textMuted\b/.test(tw),
       `${context}: unstyled text-textMuted in ${node.type}`,
@@ -174,6 +176,11 @@ test("enforces UI contracts across initial, running, populated, error, confirm d
   // Initial state: tray uses template monochrome icon
   const emptyEn = dashboard.render({ inputs: { lang: "en" } });
   assert.equal(emptyEn.tray.iconTemplate, true);
+  assert.deepEqual(
+    emptyEn.tray.menu.map((item) => item.id),
+    ["toggle-test"],
+  );
+  assert.match(emptyEn.tray.menu[0].icon, /^ri:/);
   assertUiContracts(emptyEn.panel, "empty-en");
   assertUiContracts(dashboard.render({ inputs: { lang: "zh" } }).panel, "empty-zh");
   assertWidgetStatic(emptyEn.widget.small, "empty-small");
@@ -200,6 +207,11 @@ test("enforces UI contracts across initial, running, populated, error, confirm d
 
   const populated = dashboard.render({ inputs: { lang: "en" } });
   assert.equal(populated.tray.iconTemplate, false);
+  assert.deepEqual(
+    populated.tray.menu.map((item) => item.id),
+    ["toggle-test", "copy-result"],
+  );
+  assert.match(populated.tray.menu[1].icon, /^ri:/);
   assertUiContracts(populated.panel, "populated-en");
 
   // Positive/negative delta have distinct semantic colors
@@ -237,6 +249,8 @@ test("enforces UI contracts across initial, running, populated, error, confirm d
   click(find(dashboard.render({ inputs: { lang: "en" } }).panel, "Test again"));
   const runningView = dashboard.render({ inputs: { lang: "en" } });
   assert.equal(runningView.tray.iconTemplate, false);
+  assert.equal(runningView.tray.menu[0].id, emptyEn.tray.menu[0].id);
+  assert.equal(runningView.tray.menu[0].icon, "ri:stop-circle-line");
   assertUiContracts(runningView.panel, "running-en");
   await settled();
   const failedPanel = dashboard.render({ inputs: { lang: "en" } }).panel;
@@ -287,6 +301,9 @@ test("supports light -> dark -> light roundtrip and cancels running test + match
   assert.equal(dark.props?.theme, "vantablack");
   assert.match(String(dark.props?.tw), /bg-\[#000000\]/);
   assertUiContracts(dark, "dark-empty");
+  const intro = nodes(dark).find((node) => node.props?.maxWidth === 364);
+  assert.ok(intro);
+  assert.match(visibleTextOf(intro), /Measure download.*Start test.*Data usage/);
 
   media.setDark(false);
   const light2 = dashboard.render({ inputs: { lang: "en" } }).panel;
@@ -442,7 +459,7 @@ test("pre-warms language from navigator, invalidates on locale change, and rende
 
   const xml = renderBar(manifest, "export default {};");
   assert.match(xml, /min-app-version="0\.6\.0"/);
-  assert.match(xml, /version="0\.3\.2"/);
+  assert.match(xml, /version="0\.3\.3"/);
   assert.ok(!/apis="[^"]*\b(?:shell|intl)\b/.test(xml));
   assert.match(xml, /Completion sound/);
   assert.ok(!xml.includes("upload uses the same window"));

@@ -41,13 +41,17 @@ export function tray(model: Model) {
       : {}),
     menu: [
       {
-        label: running ? t(lang, "取消测速", "Cancel test") : t(lang, "开始测速", "Start test"),
+        id: "toggle-test",
+        icon: running ? "ri:stop-circle-line" : "ri:speed-up-line",
+        label: running ? t(lang, "取消测速", "Cancel Test") : t(lang, "开始测速", "Start Test"),
         onClick: model.toggleTest,
       },
       ...(state.updatedAt
         ? [
             {
-              label: t(lang, "复制结果", "Copy result"),
+              id: "copy-result",
+              icon: "ri:file-copy-line",
+              label: t(lang, "复制结果", "Copy Result"),
               onClick: model.copy,
             },
           ]
